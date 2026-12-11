@@ -150,7 +150,7 @@ func flagsFirst(args []string) []string {
 		if strings.HasPrefix(a, "-") && len(a) > 1 {
 			flags = append(flags, a)
 			name := strings.TrimLeft(a, "-")
-			if (name == "listen") && i+1 < len(args) {
+			if !strings.Contains(name, "=") && takesValue(name) && i+1 < len(args) {
 				i++
 				flags = append(flags, args[i])
 			}
@@ -159,6 +159,17 @@ func flagsFirst(args []string) []string {
 		rest = append(rest, a)
 	}
 	return append(flags, rest...)
+}
+
+// takesValue reports whether option name needs a value after it ("-listen
+// 8000"), as opposed to a switch ("-fresh").
+func takesValue(name string) bool {
+	f := flag.CommandLine.Lookup(name)
+	if f == nil {
+		return false
+	}
+	b, ok := f.Value.(interface{ IsBoolFlag() bool })
+	return !(ok && b.IsBoolFlag())
 }
 
 func isTerminal() bool {

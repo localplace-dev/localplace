@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -335,8 +336,12 @@ func TestParseTarget(t *testing.T) {
 }
 
 func TestFlagsFirst(t *testing.T) {
-	got := strings.Join(flagsFirst([]string{"3000", "-listen", "8000", "--no-auth"}), " ")
-	if got != "-listen 8000 --no-auth 3000" {
+	flag.CommandLine = flag.NewFlagSet("test", flag.ContinueOnError)
+	flag.Int("listen", 0, "")
+	flag.Duration("rotate", 0, "")
+	flag.Bool("fresh", false, "")
+	got := strings.Join(flagsFirst([]string{"3000", "-listen", "8000", "--fresh", "-rotate", "3s", "-listen=9"}), " ")
+	if got != "-listen 8000 --fresh -rotate 3s -listen=9 3000" {
 		t.Errorf("got %q", got)
 	}
 }
