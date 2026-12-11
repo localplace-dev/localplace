@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-    <img src="assets/logo.svg" width="160" alt="localplace logo: an @ whose tail loops back as an arrow, with 127.0.0.1 riding it">
+    <img src="assets/logo.svg" width="160" alt="localplace logo: an @ whose tail loops back as an arrow, with 127.0.0.1 inside">
   </picture>
 </p>
 
