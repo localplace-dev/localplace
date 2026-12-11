@@ -5,235 +5,141 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="go-import" content="localplace.dev git https://github.com/localplace-dev/localplace">
 <meta name="go-source" content="localplace.dev https://github.com/localplace-dev/localplace https://github.com/localplace-dev/localplace/tree/main{/dir} https://github.com/localplace-dev/localplace/blob/main{/dir}/{file}#L{line}">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>localplace: your localhost, on your phone</title>
-<meta name="description" content="Open the app running on your computer's localhost on your phone. One command, one QR scan. No account, no tunnel, no cloud.">
-<meta name="theme-color" content="#0b0d12">
-<meta property="og:title" content="localplace: your localhost, on your phone">
-<meta property="og:description" content="There's no place like 127.0.0.1, now on your phone, safely.">
+<title>localplace: open localhost on your phone</title>
+<meta name="description" content="Open the app running on your computer's localhost on your phone over your own Wi-Fi. One command, no account, no cloud.">
+<meta property="og:title" content="localplace">
+<meta property="og:description" content="Open the app running on your computer's localhost on your phone over your own Wi-Fi.">
 <meta property="og:url" content="https://localplace.dev/">
-<meta property="og:type" content="website">
 <link rel="canonical" href="https://localplace.dev/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
-<script src="site.js" defer></script>
 </head>
 <body>
 
-<header class="nav">
-  <div class="wrap nav-inner">
-    <a class="brand" href="#top" aria-label="localplace home">
-      <img src="icon.svg" alt="" width="28" height="28">
-      <span>localplace</span>
-    </a>
-    <nav aria-label="Main">
-      <a href="#how">How it works</a>
-      <a href="#security">Security</a>
-      <a href="#download">Download</a>
-      <a class="gh" href="https://github.com/localplace-dev/localplace">GitHub</a>
-    </nav>
-  </div>
+<header class="top">
+  <a class="name" href="/"><img src="icon.svg" alt="" width="22" height="22">localplace</a>
+  <nav aria-label="Main">
+    <a href="#install">Install</a>
+    <a href="#usage">Usage</a>
+    <a href="#security">Security</a>
+    <a href="https://github.com/localplace-dev/localplace">GitHub</a>
+  </nav>
 </header>
 
-<main id="top">
+<main>
 
-  <section class="hero">
-    <div class="wrap hero-grid">
-      <div class="hero-copy">
-        <p class="eyebrow">There's no place like 127.0.0.1</p>
-        <h1>Your localhost,<br><span class="grad">on your phone.</span></h1>
-        <p class="lede">Run one command, scan the QR code, and the app on your computer opens on your phone. It goes straight over your own Wi-Fi. No account, no tunnel, no cloud.</p>
-        <div class="cta">
-          <a class="btn primary" id="dl-main" href="#download">Download</a>
-          <div class="copy-cmd">
-            <code>go install localplace.dev@latest</code>
-            <button class="copy" type="button" data-copy="go install localplace.dev@latest" aria-label="Copy install command">Copy</button>
-          </div>
-        </div>
-        <p class="fine" id="dl-hint">Free and open source · MIT · Windows, Mac and Linux</p>
-      </div>
+<section class="intro">
+  <h1>localplace</h1>
+  <p class="lead">Open the app running on your computer's <code>localhost</code> on your phone. Run one command, scan the QR code, and the page loads over your own Wi-Fi. No account, no tunnel service, nothing in between.</p>
+<pre><code>$ localplace 3000
 
-      <div class="hero-art" aria-hidden="true">
-        <div class="term">
-          <div class="term-bar"><i></i><i></i><i></i><span>~/my-app</span></div>
-          <pre class="term-body"><span class="prompt">$</span> localplace 3000
+  localplace — sharing localhost:3000 with your local network
 
-<span class="dim">localplace — sharing localhost:3000
-with your local network</span></pre>
-          <div class="qr-row">
-            <svg class="qr" viewBox="-2 -2 29 29" shape-rendering="crispEdges"><rect x="-2" y="-2" width="29" height="29" fill="#fff"/><path fill="#0b0d12" d="M0 0h1v1h-1zM0 1h1v1h-1zM0 2h1v1h-1zM0 3h1v1h-1zM0 4h1v1h-1zM0 5h1v1h-1zM0 6h1v1h-1zM0 8h1v1h-1zM0 9h1v1h-1zM0 11h1v1h-1zM0 13h1v1h-1zM0 14h1v1h-1zM0 16h1v1h-1zM0 18h1v1h-1zM0 19h1v1h-1zM0 20h1v1h-1zM0 21h1v1h-1zM0 22h1v1h-1zM0 23h1v1h-1zM0 24h1v1h-1zM1 0h1v1h-1zM1 6h1v1h-1zM1 8h1v1h-1zM1 9h1v1h-1zM1 10h1v1h-1zM1 11h1v1h-1zM1 13h1v1h-1zM1 14h1v1h-1zM1 18h1v1h-1zM1 24h1v1h-1zM2 0h1v1h-1zM2 2h1v1h-1zM2 3h1v1h-1zM2 4h1v1h-1zM2 6h1v1h-1zM2 9h1v1h-1zM2 11h1v1h-1zM2 13h1v1h-1zM2 14h1v1h-1zM2 15h1v1h-1zM2 16h1v1h-1zM2 18h1v1h-1zM2 20h1v1h-1zM2 21h1v1h-1zM2 22h1v1h-1zM2 24h1v1h-1zM3 0h1v1h-1zM3 2h1v1h-1zM3 3h1v1h-1zM3 4h1v1h-1zM3 6h1v1h-1zM3 9h1v1h-1zM3 12h1v1h-1zM3 14h1v1h-1zM3 15h1v1h-1zM3 16h1v1h-1zM3 18h1v1h-1zM3 20h1v1h-1zM3 21h1v1h-1zM3 22h1v1h-1zM3 24h1v1h-1zM4 0h1v1h-1zM4 2h1v1h-1zM4 3h1v1h-1zM4 4h1v1h-1zM4 6h1v1h-1zM4 9h1v1h-1zM4 10h1v1h-1zM4 12h1v1h-1zM4 13h1v1h-1zM4 16h1v1h-1zM4 18h1v1h-1zM4 20h1v1h-1zM4 21h1v1h-1zM4 22h1v1h-1zM4 24h1v1h-1zM5 0h1v1h-1zM5 6h1v1h-1zM5 12h1v1h-1zM5 14h1v1h-1zM5 15h1v1h-1zM5 18h1v1h-1zM5 24h1v1h-1zM6 0h1v1h-1zM6 1h1v1h-1zM6 2h1v1h-1zM6 3h1v1h-1zM6 4h1v1h-1zM6 5h1v1h-1zM6 6h1v1h-1zM6 8h1v1h-1zM6 10h1v1h-1zM6 15h1v1h-1zM6 18h1v1h-1zM6 19h1v1h-1zM6 20h1v1h-1zM6 21h1v1h-1zM6 22h1v1h-1zM6 23h1v1h-1zM6 24h1v1h-1zM7 10h1v1h-1zM7 13h1v1h-1zM7 15h1v1h-1zM8 3h1v1h-1zM8 4h1v1h-1zM8 6h1v1h-1zM8 7h1v1h-1zM8 8h1v1h-1zM8 9h1v1h-1zM8 10h1v1h-1zM8 12h1v1h-1zM8 13h1v1h-1zM8 14h1v1h-1zM8 16h1v1h-1zM8 17h1v1h-1zM8 22h1v1h-1zM8 23h1v1h-1zM8 24h1v1h-1zM9 2h1v1h-1zM9 3h1v1h-1zM9 4h1v1h-1zM9 5h1v1h-1zM9 8h1v1h-1zM9 9h1v1h-1zM9 10h1v1h-1zM9 11h1v1h-1zM9 18h1v1h-1zM9 23h1v1h-1zM9 24h1v1h-1zM10 0h1v1h-1zM10 2h1v1h-1zM10 3h1v1h-1zM10 4h1v1h-1zM10 5h1v1h-1zM10 6h1v1h-1zM10 7h1v1h-1zM10 8h1v1h-1zM10 9h1v1h-1zM10 10h1v1h-1zM10 11h1v1h-1zM10 12h1v1h-1zM10 15h1v1h-1zM10 16h1v1h-1zM10 17h1v1h-1zM10 18h1v1h-1zM10 19h1v1h-1zM10 22h1v1h-1zM10 24h1v1h-1zM11 0h1v1h-1zM11 1h1v1h-1zM11 2h1v1h-1zM11 4h1v1h-1zM11 5h1v1h-1zM11 8h1v1h-1zM11 10h1v1h-1zM11 15h1v1h-1zM11 16h1v1h-1zM11 17h1v1h-1zM11 21h1v1h-1zM11 22h1v1h-1zM12 4h1v1h-1zM12 6h1v1h-1zM12 7h1v1h-1zM12 8h1v1h-1zM12 9h1v1h-1zM12 10h1v1h-1zM12 13h1v1h-1zM12 17h1v1h-1zM12 18h1v1h-1zM12 19h1v1h-1zM12 20h1v1h-1zM12 21h1v1h-1zM13 0h1v1h-1zM13 3h1v1h-1zM13 8h1v1h-1zM13 9h1v1h-1zM13 11h1v1h-1zM13 14h1v1h-1zM13 15h1v1h-1zM13 18h1v1h-1zM13 19h1v1h-1zM13 20h1v1h-1zM13 23h1v1h-1zM14 2h1v1h-1zM14 4h1v1h-1zM14 5h1v1h-1zM14 10h1v1h-1zM14 13h1v1h-1zM14 14h1v1h-1zM14 15h1v1h-1zM14 16h1v1h-1zM14 18h1v1h-1zM14 19h1v1h-1zM14 20h1v1h-1zM14 22h1v1h-1zM14 23h1v1h-1zM15 1h1v1h-1zM15 6h1v1h-1zM15 7h1v1h-1zM15 8h1v1h-1zM15 9h1v1h-1zM15 11h1v1h-1zM15 12h1v1h-1zM15 15h1v1h-1zM15 19h1v1h-1zM15 21h1v1h-1zM15 22h1v1h-1zM16 3h1v1h-1zM16 8h1v1h-1zM16 10h1v1h-1zM16 15h1v1h-1zM16 19h1v1h-1zM16 20h1v1h-1zM16 21h1v1h-1zM16 22h1v1h-1zM16 23h1v1h-1zM16 24h1v1h-1zM17 11h1v1h-1zM17 14h1v1h-1zM17 17h1v1h-1zM17 19h1v1h-1zM17 23h1v1h-1zM17 24h1v1h-1zM18 0h1v1h-1zM18 1h1v1h-1zM18 2h1v1h-1zM18 3h1v1h-1zM18 4h1v1h-1zM18 5h1v1h-1zM18 6h1v1h-1zM18 9h1v1h-1zM18 10h1v1h-1zM18 11h1v1h-1zM18 13h1v1h-1zM18 15h1v1h-1zM18 16h1v1h-1zM18 17h1v1h-1zM18 20h1v1h-1zM18 24h1v1h-1zM19 0h1v1h-1zM19 6h1v1h-1zM19 8h1v1h-1zM19 9h1v1h-1zM19 11h1v1h-1zM19 12h1v1h-1zM19 13h1v1h-1zM19 16h1v1h-1zM19 17h1v1h-1zM19 21h1v1h-1zM19 22h1v1h-1zM19 24h1v1h-1zM20 0h1v1h-1zM20 2h1v1h-1zM20 3h1v1h-1zM20 4h1v1h-1zM20 6h1v1h-1zM20 8h1v1h-1zM20 12h1v1h-1zM20 14h1v1h-1zM20 16h1v1h-1zM20 17h1v1h-1zM20 20h1v1h-1zM20 21h1v1h-1zM20 23h1v1h-1zM20 24h1v1h-1zM21 0h1v1h-1zM21 2h1v1h-1zM21 3h1v1h-1zM21 4h1v1h-1zM21 6h1v1h-1zM21 8h1v1h-1zM21 9h1v1h-1zM21 10h1v1h-1zM21 11h1v1h-1zM21 12h1v1h-1zM21 14h1v1h-1zM21 16h1v1h-1zM21 17h1v1h-1zM21 18h1v1h-1zM21 19h1v1h-1zM21 20h1v1h-1zM21 23h1v1h-1zM21 24h1v1h-1zM22 0h1v1h-1zM22 2h1v1h-1zM22 3h1v1h-1zM22 4h1v1h-1zM22 6h1v1h-1zM22 9h1v1h-1zM22 11h1v1h-1zM22 14h1v1h-1zM22 18h1v1h-1zM22 22h1v1h-1zM22 23h1v1h-1zM22 24h1v1h-1zM23 0h1v1h-1zM23 6h1v1h-1zM23 8h1v1h-1zM23 9h1v1h-1zM23 11h1v1h-1zM23 12h1v1h-1zM23 13h1v1h-1zM23 17h1v1h-1zM23 18h1v1h-1zM23 19h1v1h-1zM23 20h1v1h-1zM23 21h1v1h-1zM23 22h1v1h-1zM23 23h1v1h-1zM24 0h1v1h-1zM24 1h1v1h-1zM24 2h1v1h-1zM24 3h1v1h-1zM24 4h1v1h-1zM24 5h1v1h-1zM24 6h1v1h-1zM24 10h1v1h-1zM24 12h1v1h-1zM24 13h1v1h-1zM24 14h1v1h-1zM24 15h1v1h-1zM24 16h1v1h-1zM24 18h1v1h-1zM24 20h1v1h-1zM24 21h1v1h-1zM24 22h1v1h-1zM24 23h1v1h-1zM24 24h1v1h-1z"/></svg>
-            <div class="qr-side">
-              <span class="arrow">← scan this</span>
-              <span class="dim small">or open<br>192.168.1.42:7777</span>
-            </div>
-          </div>
-          <pre class="term-body log"><span class="dim">21:04:12</span>  <span class="ok">connected:</span> iPhone<br><span class="dim">         192.168.1.50</span></pre>
-        </div>
-        <div class="phone">
-          <div class="phone-notch"></div>
-          <div class="phone-screen">
-            <div class="ph-url">192.168.1.42:7777</div>
-            <div class="ph-app">
-              <div class="ph-h"></div>
-              <div class="ph-l"></div><div class="ph-l short"></div>
-              <div class="ph-card"></div>
-              <div class="ph-l"></div><div class="ph-l short"></div>
-            </div>
-            <div class="ph-toast">Paired · this phone is remembered</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
+  Scan with your phone camera, or open:
+    http://192.168.1.42:7777/?pp=k3j9x...
 
-  <section class="strip">
-    <div class="wrap strip-inner">
-      <span>Works with dev servers like</span>
-      <ul class="chips">
-        <li>Vite</li><li>Next.js</li><li>Create React App</li><li>Django</li><li>Rails</li><li>Flask</li><li>anything on a port</li>
-      </ul>
-    </div>
-  </section>
+  21:04:12  device connected: 192.168.1.50 (iPhone)</code></pre>
+  <p class="meta">MIT licensed · single binary · Windows, macOS, Linux · <a href="https://github.com/localplace-dev/localplace">source</a></p>
+</section>
 
-  <section id="how" class="section">
-    <div class="wrap">
-      <h2>Three steps. The first one is typing a number.</h2>
-      <ol class="steps">
-        <li>
-          <span class="num">1</span>
-          <h3>Run it</h3>
-          <p>Point localplace at the port your app is on. Your app stays on <code>localhost</code>, no config changes.</p>
-          <code class="snippet">localplace 3000</code>
-        </li>
-        <li>
-          <span class="num">2</span>
-          <h3>Scan the QR code</h3>
-          <p>Use your phone's camera. The link carries a one-time pairing secret, so only you get in.</p>
-          <code class="snippet">camera → tap the link</code>
-        </li>
-        <li>
-          <span class="num">3</span>
-          <h3>That's it, for good</h3>
-          <p>Your phone is remembered. Next time it reconnects on the same address, so bookmarks keep working.</p>
-          <code class="snippet">localplace devices</code>
-        </li>
-      </ol>
+<section id="why">
+  <h2>Why</h2>
+  <p>Getting <code>localhost</code> onto a phone usually means rebinding your dev server to <code>0.0.0.0</code>, looking up your IP, working around your framework's host check, and leaving the app open to everyone on the network. Tunnel services avoid that by routing your traffic through their servers, usually behind an account.</p>
+  <p>localplace runs on your machine and does the rest for you:</p>
+  <ul>
+    <li>Your app stays on <code>localhost</code>. IPv6-only servers on <code>::1</code> (Node 17+) work too.</li>
+    <li>Requests arrive with a <code>localhost</code> host header, so Vite, Next.js, Django, Rails and others don't reject them. WebSockets and hot reload work.</li>
+    <li>Phones pair once and are remembered, on the same address, so bookmarks keep working.</li>
+    <li>One file. No installer, runtime or dependencies.</li>
+  </ul>
+</section>
 
-      <div class="path">
-        <div class="node"><b>Your phone</b><span>Safari, Chrome, anything</span></div>
-        <div class="link"><span>your Wi-Fi</span></div>
-        <div class="node accent"><b>localplace</b><span>pairing · host fixes · WebSockets</span></div>
-        <div class="link"><span>loopback</span></div>
-        <div class="node"><b>localhost:3000</b><span>your app, untouched</span></div>
-      </div>
-      <p class="path-note">Nothing in between. No relay, no tunnel company, no account. Hot reload works, and frameworks' "invalid host" checks don't get in the way.</p>
-    </div>
-  </section>
+<section id="install">
+  <h2>Install</h2>
+  <p>Download the binary for your platform from the <a href="https://github.com/localplace-dev/localplace/releases/latest">latest release</a>:</p>
+  <table>
+    <thead><tr><th>Platform</th><th>File</th></tr></thead>
+    <tbody>
+      <tr><td>macOS, Apple Silicon</td><td><a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-macos-arm64"><code>localplace-macos-arm64</code></a></td></tr>
+      <tr><td>macOS, Intel</td><td><a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-macos-amd64"><code>localplace-macos-amd64</code></a></td></tr>
+      <tr><td>Windows x64</td><td><a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-windows-amd64.exe"><code>localplace-windows-amd64.exe</code></a></td></tr>
+      <tr><td>Windows ARM64</td><td><a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-windows-arm64.exe"><code>localplace-windows-arm64.exe</code></a></td></tr>
+      <tr><td>Linux x64</td><td><a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-linux-amd64"><code>localplace-linux-amd64</code></a></td></tr>
+      <tr><td>Linux ARM64</td><td><a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-linux-arm64"><code>localplace-linux-arm64</code></a></td></tr>
+    </tbody>
+  </table>
+  <p>On macOS and Linux:</p>
+<pre><code>chmod +x localplace-*
+./localplace-macos-arm64 3000</code></pre>
+  <p>If macOS says the file can't be verified, run <code>xattr -d com.apple.quarantine localplace-macos-arm64</code> once. On Windows, double-click it and enter your port; if the firewall asks, allow private networks.</p>
+  <p>With Go 1.24 or later:</p>
+<pre><code>go install localplace.dev@latest</code></pre>
+  <p>Release files are built by GitHub Actions and carry signed build provenance. To check one, use the <a href="https://cli.github.com">GitHub CLI</a>:</p>
+<pre><code>gh attestation verify localplace-macos-arm64 --repo localplace-dev/localplace</code></pre>
+  <p>Checksums are in <a href="https://github.com/localplace-dev/localplace/releases/latest/download/SHA256SUMS.txt"><code>SHA256SUMS.txt</code></a>.</p>
+</section>
 
-  <section id="security" class="section alt">
-    <div class="wrap">
-      <h2>Private by default</h2>
-      <p class="section-lede">Opening your dev server to the Wi-Fi usually means opening it to everyone on the Wi-Fi. localplace locks it to the devices you pair.</p>
-      <div class="cards">
-        <article class="card">
-          <h3>Pairing, not passwords</h3>
-          <p>The QR link holds a random 120-bit secret. Anyone without it gets a "scan the QR code" page and never reaches your app.</p>
-        </article>
-        <article class="card">
-          <h3>One key per device</h3>
-          <p>Each phone gets its own credential, stored hashed. Remove one with <code>localplace forget &lt;id&gt;</code> and the others keep working.</p>
-        </article>
-        <article class="card">
-          <h3>Local network only</h3>
-          <p>Devices outside private address ranges are refused, even if your router forwards the port by mistake.</p>
-        </article>
-        <article class="card">
-          <h3>You see who connects</h3>
-          <p>Every new device is printed in your terminal as it connects, so nothing joins quietly.</p>
-        </article>
-        <article class="card">
-          <h3>Your app's cookies stay yours</h3>
-          <p>localplace strips its own cookie before forwarding, so your app's logins and sessions are untouched.</p>
-        </article>
-        <article class="card">
-          <h3>Leave no trace</h3>
-          <p><code>localplace 3000 -fresh</code> saves nothing and the link dies when you press Ctrl+C.</p>
-        </article>
-      </div>
-      <div class="honest">
-        <b>Good to know:</b> the link between your phone and computer is plain HTTP, just like <code>localhost</code>. Use it on networks you trust, like home Wi-Fi or your phone's hotspot, not coffee-shop Wi-Fi with anything sensitive.
-      </div>
-    </div>
-  </section>
+<section id="usage">
+  <h2>Usage</h2>
+<pre><code>localplace &lt;target&gt; [options]
 
-  <section class="section">
-    <div class="wrap split">
-      <div>
-        <h2>Hop across computers</h2>
-        <p>Point localplace at another computer, or at another localplace, and traffic can hop across Windows, Mac and Linux. Useful when the app runs on a box with no screen, or your phone and app sit on networks that can't see each other.</p>
-        <p>Each hop pairs with the next one and stays locked. Loops are detected and stopped, and chains are capped at 8 hops.</p>
-      </div>
-      <pre class="chain"><span class="dim"># on the computer with the app</span>
-<span class="prompt">$</span> localplace 8080
+Targets:
+  3000                                  app on this computer
+  192.168.1.20:8080                     app on another computer
+  "http://192.168.1.20:7777/?pp=..."    another localplace (daisy chain)
 
-<span class="dim"># on the laptop your phone can reach</span>
-<span class="prompt">$</span> localplace "http://192.168.1.20:7777/?pp=…"
+Options:
+  -listen 7777            port your phone connects to (picks a free one if taken)
+  -fresh                  remember nothing: new link, nothing saved, dies on Ctrl+C
+  -no-auth                skip pairing (anyone on the Wi-Fi can open it)
+  -allow-any-network      accept devices outside private network ranges
+  -version                print version
 
-<span class="ok">phone → laptop → desktop → app</span></pre>
-    </div>
-  </section>
+Commands:
+  localplace devices            list paired devices
+  localplace forget &lt;id|all&gt;    unpair one device, or everything</code></pre>
 
-  <section id="download" class="section alt">
-    <div class="wrap">
-      <h2>Download</h2>
-      <p class="section-lede">One small file. No installer, no runtime, no dependencies.</p>
-      <div class="downloads">
-        <a class="dl" data-os="mac-arm" href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-macos-arm64"><b>Mac</b><span>Apple Silicon (M1–M4)</span></a>
-        <a class="dl" data-os="mac-intel" href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-macos-amd64"><b>Mac</b><span>Intel</span></a>
-        <a class="dl" data-os="windows" href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-windows-amd64.exe"><b>Windows</b><span>64-bit</span></a>
-        <a class="dl" data-os="linux" href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-linux-amd64"><b>Linux</b><span>x86-64</span></a>
-        <a class="dl" data-os="linux-arm" href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-linux-arm64"><b>Linux</b><span>ARM64 · Raspberry Pi</span></a>
-        <a class="dl" data-os="windows-arm" href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-windows-arm64.exe"><b>Windows</b><span>ARM64</span></a>
-      </div>
+  <h3 id="chaining">Daisy chaining</h3>
+  <p>localplace can forward to another computer, or to another localplace, so traffic can hop between machines:</p>
+<pre><code>phone ──► laptop (localplace) ──► desktop (localplace) ──► app</code></pre>
+  <p>Useful when the app runs on a machine without a screen, or when your phone and the app are on networks that can't see each other but one computer is on both. Each hop pairs with the next and stays locked. Loops are detected, and chains are capped at 8 hops.</p>
+</section>
 
-      <div class="howto">
-        <div>
-          <h3>Mac and Linux</h3>
-<pre><span class="prompt">$</span> chmod +x localplace-*
-<span class="prompt">$</span> ./localplace-macos-arm64 3000</pre>
-          <p class="fine">If macOS says the app "can't be verified", right-click it, choose Open, then Open again.</p>
-        </div>
-        <div>
-          <h3>Windows</h3>
-          <p>Double-click it and type your port. If a firewall prompt appears, allow <b>Private networks</b>.</p>
-          <h3>With Go</h3>
-          <div class="copy-cmd">
-            <code>go install localplace.dev@latest</code>
-            <button class="copy" type="button" data-copy="go install localplace.dev@latest" aria-label="Copy install command">Copy</button>
-          </div>
-        </div>
-      </div>
+<section id="security">
+  <h2>Security</h2>
+  <ul>
+    <li><strong>Pairing.</strong> The QR link carries a random 120-bit secret. Without it, a device gets a "scan the QR code" page and never reaches your app.</li>
+    <li><strong>Per-device credentials.</strong> Each paired device gets its own credential, stored hashed. <code>localplace forget &lt;id&gt;</code> removes one; <code>forget all</code> resets everything and issues a new link.</li>
+    <li><strong>Local network only.</strong> Clients outside private address ranges are refused, even if a router forwards the port.</li>
+    <li><strong>Visible.</strong> Each new device is printed in the terminal.</li>
+    <li><strong>Transparent to your app.</strong> localplace strips its own cookie before forwarding, so your app's sessions are untouched.</li>
+    <li><strong>Nothing kept, if you prefer.</strong> <code>-fresh</code> saves nothing and the link dies on Ctrl+C. Otherwise settings live in your user config directory, readable only by you.</li>
+  </ul>
+  <p><strong>Limits.</strong> The phone-to-computer connection is plain HTTP, as <code>localhost</code> is. Anyone who controls the Wi-Fi could read it, so use trusted networks such as home Wi-Fi or a phone hotspot. Anyone you send the link to can pair while it is current.</p>
+  <p>Report vulnerabilities privately through <a href="https://github.com/localplace-dev/localplace/security/advisories/new">GitHub security advisories</a>. See <a href="https://github.com/localplace-dev/localplace/blob/main/SECURITY.md"><code>SECURITY.md</code></a>.</p>
+</section>
 
-      <div class="verify">
-        <h3>Check what you downloaded</h3>
-        <p>Every file is built by GitHub Actions from the public source and signed. With the <a href="https://cli.github.com">GitHub CLI</a>:</p>
-        <div class="copy-cmd wide">
-          <code>gh attestation verify localplace-macos-arm64 --repo localplace-dev/localplace</code>
-          <button class="copy" type="button" data-copy="gh attestation verify localplace-macos-arm64 --repo localplace-dev/localplace" aria-label="Copy verify command">Copy</button>
-        </div>
-        <p class="fine">Checksums are in <a href="https://github.com/localplace-dev/localplace/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a> · <a href="https://github.com/localplace-dev/localplace/releases">all releases</a></p>
-      </div>
-    </div>
-  </section>
+<section id="troubleshooting">
+  <h2>Troubleshooting</h2>
+  <dl>
+    <dt>The phone can't load the page</dt>
+    <dd>Check the phone is on the same Wi-Fi, not mobile data. On Windows, set the network profile to Private and allow localplace through the firewall. If several addresses are printed, try the others. Some public and office networks block devices from reaching each other; use your phone's hotspot instead.</dd>
+    <dt>"Your app isn't running"</dt>
+    <dd>localplace is up, but nothing answered on <code>localhost:&lt;port&gt;</code>. Start your app and refresh.</dd>
+    <dt>"Can't reach the next computer"</dt>
+    <dd>In a chain, the machine you pointed at didn't answer. If it says "Wrong chain link", the next localplace restarted: copy its new command.</dd>
+    <dt>No Wi-Fi</dt>
+    <dd>Turn on your phone's hotspot and connect the computer to it. It works fully offline.</dd>
+  </dl>
+</section>
 
 </main>
 
 <footer class="foot">
-  <div class="wrap foot-inner">
-    <span class="brand small"><img src="icon.svg" alt="" width="20" height="20"> localplace</span>
-    <span><a href="https://github.com/localplace-dev/localplace">Source</a> · <a href="https://github.com/localplace-dev/localplace/blob/main/SECURITY.md">Report a security issue</a> · MIT License</span>
-  </div>
+  <span>localplace · MIT License</span>
+  <span><a href="https://github.com/localplace-dev/localplace">GitHub</a> · <a href="https://github.com/localplace-dev/localplace/releases">Releases</a> · <a href="https://github.com/localplace-dev/localplace/blob/main/SECURITY.md">Security</a></span>
 </footer>
 
 </body>
