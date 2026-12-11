@@ -1,0 +1,106 @@
+# pocketport
+
+**Open the app running on your computer's `localhost` on your phone. One command. No account, no subscription, no cloud.**
+
+```
+pocketport 3000
+```
+
+Scan the QR code with your phone camera and your app opens. Traffic goes straight from your computer to your phone over your own Wi-Fi, and nothing passes through anyone else's server.
+
+```
+  pocketport — sharing localhost:3000 with your local network
+
+  ██████████████████████████████
+  ██ ▄▄▄▄▄ █▀▄█▀ ▀▄█ ▄▄▄▄▄ ██
+  ██ █   █ █▄▀ ▄▀▀ █ █   █ ██      ← scan this
+  ██ █▄▄▄█ █ ▄▀█▀▄██ █▄▄▄█ ██
+  ...
+
+  Scan with your phone camera, or open:
+    http://192.168.1.42:7777/?pp=k3j9x...
+
+  21:04:12  device connected: 192.168.1.50 (iPhone)
+```
+
+## Why
+
+Getting `localhost` onto your phone normally means changing your server to listen on `0.0.0.0`, looking up your IP address, fighting your framework's "invalid host" check, and opening your whole app to everyone on the Wi-Fi. Tunnel services fix that, but they send your traffic through their cloud and usually want an account or a subscription.
+
+pocketport does all of that for you, on your own network:
+
+- **No changes to your app.** Keep it on `localhost`, and pocketport forwards to it. It also works when the app only listens on IPv6 `::1`, which Node 17+ does on many systems.
+- **Works with dev servers.** Vite, Next.js, Create React App, Django, Rails, Flask and others, including hot reload over WebSockets. Requests look like they come from `localhost`, so host checks don't block your phone.
+- **Private by default.** See [Security](#security).
+- **One small file.** No installer, no runtime, no dependencies.
+
+## Download
+
+Get the file for your computer from the [Releases page](../../releases/latest):
+
+| Computer | File |
+|---|---|
+| Windows | `pocketport-windows-amd64.exe` |
+| Mac (Apple Silicon: M1/M2/M3/M4) | `pocketport-macos-arm64` |
+| Mac (Intel) | `pocketport-macos-amd64` |
+| Linux | `pocketport-linux-amd64` (or `-arm64`, e.g. for a Raspberry Pi) |
+
+**Windows:** double-click it and type your port. If a firewall prompt appears, allow **Private networks**.
+
+**Mac / Linux:** in a terminal:
+```sh
+chmod +x pocketport-*
+./pocketport-macos-arm64 3000
+```
+On a Mac the first run may say the app "can't be verified". Run `xattr -d com.apple.quarantine pocketport-macos-arm64` once, or right-click the file, choose **Open**, then **Open** again.
+
+**With Go installed:** `go install github.com/pocketport/pocketport@latest`
+
+## Usage
+
+```
+pocketport <port> [options]
+
+  -listen 7777            port your phone connects to (picks a free one if taken)
+  -no-auth                skip the secret link (anyone on the Wi-Fi can open it)
+  -allow-any-network      accept devices outside private network ranges
+  -version                print version
+```
+
+## Security
+
+- **Secret link.** Each run creates a new random key (120 bits). A device without it gets a "scan the QR code" page and never reaches your app. When the phone opens the link, the key is swapped for a cookie and removed from the address bar.
+- **The link dies with the program.** Press Ctrl+C and the old link stops working forever.
+- **Local network only.** Devices outside private network ranges (192.168.x, 10.x, 172.16–31.x and the like) are refused, even if your router forwards the port.
+- **You see who connects.** Each new device is printed in the terminal.
+- **Your app's own cookies and logins are untouched.** pocketport removes its cookie before forwarding requests, so your app never sees it.
+
+**Limits to know about:**
+
+- The connection between your phone and computer is plain HTTP, as it would be for `localhost`. Someone who controls your Wi-Fi could read it. Use it on networks you trust, such as your home Wi-Fi or your phone's hotspot. Don't use it on coffee-shop Wi-Fi with anything sensitive.
+- Anyone you send the link to can open your app until you stop pocketport.
+
+## Troubleshooting
+
+**The phone can't load the page.**
+1. Make sure the phone is on the **same Wi-Fi** as the computer, not on mobile data.
+2. **Windows:** make sure your Wi-Fi is set to *Private* (Settings → Network → your Wi-Fi → Network profile type) and that pocketport is allowed through the firewall.
+3. If pocketport printed more than one link, try the others. Your computer may have several network adapters.
+4. Some public, school and office Wi-Fi networks block devices from talking to each other. Use your phone's hotspot instead: connect the computer to it and run pocketport.
+
+**"Your app isn't running".** pocketport is working, but nothing answered on `localhost:<port>`. Start your app and refresh.
+
+**No Wi-Fi at all.** Turn on your phone's hotspot and connect the computer to it. This works fully offline and uses no mobile data.
+
+## Build from source
+
+```sh
+go build -o pocketport .
+go test ./...
+```
+
+Releases are built by GitHub Actions when a tag such as `v0.1.0` is pushed.
+
+## License
+
+MIT
