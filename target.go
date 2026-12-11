@@ -10,13 +10,13 @@ import (
 	"time"
 )
 
-// target is where pocketport forwards to: an app on this computer, an app on
-// another computer, or another pocketport (a daisy chain).
+// target is where localplace forwards to: an app on this computer, an app on
+// another computer, or another localplace (a daisy chain).
 type target struct {
 	scheme string // http or https
 	host   string // "localhost", an IP or a hostname
 	port   int
-	key    string // secret of the next pocketport in a chain, if any
+	key    string // secret of the next localplace in a chain, if any
 }
 
 // parseTarget accepts:
@@ -24,7 +24,7 @@ type target struct {
 //	3000                                  app on this computer
 //	localhost:3000                        same
 //	192.168.1.20:8080, nas.local:5000     app on another computer
-//	http://192.168.1.20:7777/?pp=abc...   another pocketport's link (chain)
+//	http://192.168.1.20:7777/?pp=abc...   another localplace's link (chain)
 func parseTarget(s string) (target, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -84,7 +84,7 @@ func (t target) hostport() string {
 func (t target) String() string {
 	switch {
 	case t.chained():
-		return fmt.Sprintf("the pocketport at %s", t.hostport())
+		return fmt.Sprintf("the localplace at %s", t.hostport())
 	case t.local():
 		return fmt.Sprintf("localhost:%d", t.port)
 	}

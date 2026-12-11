@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// state is what pocketport remembers about one share: the pairing secret
+// state is what localplace remembers about one share: the pairing secret
 // (the ?pp= in the QR link), the port, and every paired device. Devices hold
 // their own credential, so the pairing secret can change without kicking them
 // out, and one device can be forgotten without touching the others.
@@ -27,7 +27,7 @@ type state struct {
 	Paired  time.Time `json:"pairing_issued"`
 	Devices []*device `json:"devices"`
 
-	// ChainCred is this computer's credential at the next pocketport in a
+	// ChainCred is this computer's credential at the next localplace in a
 	// chain, so a restart doesn't pair again.
 	ChainCred string `json:"chain_credential,omitempty"`
 }
@@ -52,14 +52,14 @@ type device struct {
 const rollGrace = 2 * time.Minute
 
 func configDir() string {
-	if d := os.Getenv("POCKETPORT_HOME"); d != "" {
+	if d := os.Getenv("LOCALPLACE_HOME"); d != "" {
 		return d
 	}
 	base, err := os.UserConfigDir()
 	if err != nil {
 		base = os.TempDir()
 	}
-	return filepath.Join(base, "pocketport")
+	return filepath.Join(base, "localplace")
 }
 
 var unsafeChars = regexp.MustCompile(`[^a-zA-Z0-9-]+`)
@@ -239,7 +239,7 @@ func savedShares() []*state {
 func cmdDevices() {
 	shares := savedShares()
 	if len(shares) == 0 {
-		fmt.Println("No saved shares yet. Run pocketport <port> and pair a phone.")
+		fmt.Println("No saved shares yet. Run localplace <port> and pair a phone.")
 		return
 	}
 	for _, s := range shares {
@@ -251,19 +251,19 @@ func cmdDevices() {
 		for _, d := range s.Devices {
 			kind := d.Name
 			if d.Relay {
-				kind = "pocketport relay"
+				kind = "localplace relay"
 			}
 			fmt.Printf("  %s  %-18s %-15s last seen %s\n", d.ID, kind, d.IP, d.LastSeen.Format("Jan 2 15:04"))
 		}
 	}
-	fmt.Println("\nRemove one with:  pocketport forget <id>")
-	fmt.Println("Remove all (new links everywhere):  pocketport forget all")
-	fmt.Println("Stop pocketport before forgetting, or restart it after.")
+	fmt.Println("\nRemove one with:  localplace forget <id>")
+	fmt.Println("Remove all (new links everywhere):  localplace forget all")
+	fmt.Println("Stop localplace before forgetting, or restart it after.")
 }
 
 func cmdForget(id string) {
 	if id == "" {
-		fatal("say which device: pocketport forget <id>, or pocketport forget all")
+		fatal("say which device: localplace forget <id>, or localplace forget all")
 	}
 	if id == "all" {
 		os.RemoveAll(filepath.Join(configDir(), "shares"))
@@ -275,7 +275,7 @@ func cmdForget(id string) {
 		n += s.forget(id)
 	}
 	if n == 0 {
-		fatal("no device with id %q. See: pocketport devices", id)
+		fatal("no device with id %q. See: localplace devices", id)
 	}
 	fmt.Printf("Forgot device %s. It will need to scan the QR code again.\n", id)
 }

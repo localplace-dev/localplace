@@ -18,21 +18,21 @@ import (
 
 const (
 	tokenParam = "pp"
-	// Reserved path prefix pocketport answers itself instead of forwarding.
-	ctlPrefix = "/__pocketport/"
+	// Reserved path prefix localplace answers itself instead of forwarding.
+	ctlPrefix = "/__localplace/"
 	pairPath  = ctlPrefix + "pair"
 
-	// Chains: the next pocketport is paired once with its link secret
+	// Chains: the next localplace is paired once with its link secret
 	// (keyHeader on pairPath), then every request carries the device
 	// credential it handed back (deviceHeader).
-	keyHeader    = "X-Pocketport-Key"
-	deviceHeader = "X-Pocketport-Device"
-	renewHeader  = "X-Pocketport-Renew"    // a rolled credential for a relay
-	unpairHeader = "X-Pocketport-Unpaired" // the relay's credential is no longer valid
+	keyHeader    = "X-Localplace-Key"
+	deviceHeader = "X-Localplace-Device"
+	renewHeader  = "X-Localplace-Renew"    // a rolled credential for a relay
+	unpairHeader = "X-Localplace-Unpaired" // the relay's credential is no longer valid
 
-	// Every pocketport a request passes through adds its id here, so a chain
+	// Every localplace a request passes through adds its id here, so a chain
 	// that loops back on itself is stopped instead of running forever.
-	viaHeader = "X-Pocketport-Via"
+	viaHeader = "X-Localplace-Via"
 	maxHops   = 8
 )
 
@@ -73,7 +73,7 @@ func newHandler(cfg config) *handler {
 	h := &handler{
 		cfg:    cfg,
 		id:     newToken()[:8],
-		cookie: fmt.Sprintf("pocketport_%d", cfg.listenPort),
+		cookie: fmt.Sprintf("localplace_%d", cfg.listenPort),
 		seen:   map[string]bool{},
 		fails:  map[string]*failCount{},
 	}
@@ -149,11 +149,11 @@ func newHandler(cfg config) *handler {
 					fmt.Sprintf("Nothing answered on localhost:%d on the computer. Start your app there, then refresh this page.", t.port))
 			default:
 				page(w, http.StatusBadGateway, "Can't reach the next computer",
-					fmt.Sprintf("pocketport couldn't reach %s. Check that it's switched on, on the same network, and that the app (or pocketport) is running there.", t))
+					fmt.Sprintf("localplace couldn't reach %s. Check that it's switched on, on the same network, and that the app (or localplace) is running there.", t))
 			}
 		},
 	}
-	// Pair with the next pocketport just before a request goes out.
+	// Pair with the next localplace just before a request goes out.
 	if t.chained() {
 		h.pairClient = &http.Client{Transport: transport, Timeout: 10 * time.Second}
 		base := transport
@@ -175,7 +175,7 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ip := remoteIP(r)
 	if h.cfg.lanOnly && !isPrivate(ip) {
-		page(w, http.StatusForbidden, "Blocked", "pocketport only accepts devices on your local network.")
+		page(w, http.StatusForbidden, "Blocked", "localplace only accepts devices on your local network.")
 		return
 	}
 	if via := r.Header.Get(viaHeader); via != "" {
@@ -183,12 +183,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, id := range hops {
 			if id == h.id {
 				page(w, http.StatusLoopDetected, "The chain loops back on itself",
-					"These pocketports forward to each other in a circle. Point the last one at the app instead.")
+					"These localplaces forward to each other in a circle. Point the last one at the app instead.")
 				return
 			}
 		}
 		if len(hops) >= maxHops {
-			page(w, http.StatusLoopDetected, "Chain too long", fmt.Sprintf("More than %d pocketports in a row.", maxHops))
+			page(w, http.StatusLoopDetected, "Chain too long", fmt.Sprintf("More than %d localplaces in a row.", maxHops))
 			return
 		}
 	}
@@ -203,20 +203,20 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Another pocketport pairing with this one.
+	// Another localplace pairing with this one.
 	if r.URL.Path == pairPath {
 		h.pairRelay(w, r, ip)
 		return
 	}
 
-	// Another pocketport forwarding a request.
+	// Another localplace forwarding a request.
 	if cred := r.Header.Get(deviceHeader); cred != "" {
 		d, renewed := st.check(cred, ip.String(), h.hooks.rollEvery)
 		if d == nil {
 			h.fail(ip)
 			w.Header().Set(unpairHeader, "1")
 			page(w, http.StatusUnauthorized, "This chain link was removed",
-				"The computer this goes through was forgotten here. Restart pocketport on it with this computer's current link.")
+				"The computer this goes through was forgotten here. Restart localplace on it with this computer's current link.")
 			return
 		}
 		if renewed != "" {
@@ -274,7 +274,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	page(w, http.StatusUnauthorized, "Scan the QR code",
-		"This page is private. Open it by scanning the QR code shown on the computer running pocketport.")
+		"This page is private. Open it by scanning the QR code shown on the computer running localplace.")
 }
 
 func (h *handler) setCookie(w http.ResponseWriter, cred string) {
@@ -289,7 +289,7 @@ func (h *handler) pairRelay(w http.ResponseWriter, r *http.Request, ip net.IP) {
 	if !equal(r.Header.Get(keyHeader), h.cfg.state.pairingSecret()) {
 		h.fail(ip)
 		page(w, http.StatusUnauthorized, "Wrong chain link",
-			"The pocketport before this one has an old link. Restart it with the link this computer shows now.")
+			"The localplace before this one has an old link. Restart it with the link this computer shows now.")
 		return
 	}
 	if h.hooks.allowPair != nil {
@@ -298,7 +298,7 @@ func (h *handler) pairRelay(w http.ResponseWriter, r *http.Request, ip net.IP) {
 			return
 		}
 	}
-	d, cred := h.cfg.state.addDevice("pocketport relay", ip.String(), true)
+	d, cred := h.cfg.state.addDevice("localplace relay", ip.String(), true)
 	h.paired(d)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"credential": cred})
@@ -325,7 +325,7 @@ func (h *handler) setChainCred(c string) {
 	}
 }
 
-// ensureChainCred pairs with the next pocketport once, using its link.
+// ensureChainCred pairs with the next localplace once, using its link.
 func (h *handler) ensureChainCred(ctx context.Context, via string) error {
 	h.chainMu.Lock()
 	defer h.chainMu.Unlock()
@@ -347,11 +347,11 @@ func (h *handler) ensureChainCred(ctx context.Context, via string) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		io.Copy(io.Discard, resp.Body)
-		return &pairError{"The next pocketport refused this computer's link. It was probably restarted with a new one, or set to refuse new devices. Copy its current link and restart pocketport here with it."}
+		return &pairError{"The next localplace refused this computer's link. It was probably restarted with a new one, or set to refuse new devices. Copy its current link and restart localplace here with it."}
 	}
 	var out struct{ Credential string }
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || out.Credential == "" {
-		return &pairError{"The next computer answered, but not like a pocketport. Check the link."}
+		return &pairError{"The next computer answered, but not like a localplace. Check the link."}
 	}
 	h.chainCred = out.Credential
 	if h.cfg.state != nil {
@@ -365,7 +365,7 @@ func (h *handler) ensureChainCred(ctx context.Context, via string) error {
 func (h *handler) paired(d *device) {
 	what := d.Name
 	if d.Relay {
-		what = "another pocketport, relaying through here"
+		what = "another localplace, relaying through here"
 	}
 	fmt.Printf("  %s  paired: %s (%s)  id %s\n", time.Now().Format("15:04:05"), d.IP, what, d.ID)
 	if h.hooks.onPaired != nil {
@@ -456,5 +456,5 @@ func page(w http.ResponseWriter, code int, title, msg string) {
 	w.WriteHeader(code)
 	fmt.Fprintf(w, `<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
 <title>%s</title><body style="font:17px system-ui;max-width:28em;margin:20vh auto;padding:0 1.5em;color:#222">
-<h2>%s</h2><p>%s</p><p style="color:#888;font-size:14px">pocketport</p>`, title, title, msg)
+<h2>%s</h2><p>%s</p><p style="color:#888;font-size:14px">localplace</p>`, title, title, msg)
 }

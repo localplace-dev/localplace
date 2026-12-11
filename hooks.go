@@ -6,9 +6,9 @@ import (
 	"time"
 )
 
-// Extension points. The free build leaves these empty. pocketport Pro is built
+// Extension points. The free build leaves these empty. localplace Pro is built
 // from this same code plus extra files that fill them in (see the
-// pocketport-pro repository), so the free version never carries Pro code.
+// localplace-pro repository), so the free version never carries Pro code.
 
 // app is one running share, handed to Pro setup functions.
 type app struct {
@@ -30,7 +30,7 @@ var (
 	edition = "free"
 	// proSetup runs after flags are parsed and before serving starts.
 	proSetup []func(*app)
-	// subcommands maps "pocketport <name> ..." to a function.
+	// subcommands maps "localplace <name> ..." to a function.
 	subcommands = map[string]func(args []string){
 		"devices": func([]string) { cmdDevices() },
 		"forget": func(a []string) {

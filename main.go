@@ -1,9 +1,9 @@
-// pocketport: open a localhost app on your phone. One command, no account,
+// localplace: open a localhost app on your phone. One command, no account,
 // no subscription, no cloud. Traffic stays on your own network.
 //
-//	pocketport 3000                       app on this computer
-//	pocketport 192.168.1.20:8080          app on another computer
-//	pocketport "http://192.168.1.20:7777/?pp=..."   chain to another pocketport
+//	localplace 3000                       app on this computer
+//	localplace 192.168.1.20:8080          app on another computer
+//	localplace "http://192.168.1.20:7777/?pp=..."   chain to another localplace
 package main
 
 import (
@@ -43,7 +43,7 @@ func main() {
 	flag.CommandLine.Parse(flagsFirst(os.Args[1:]))
 
 	if *showVersion {
-		fmt.Printf("pocketport %s (%s)\n", version, edition)
+		fmt.Printf("localplace %s (%s)\n", version, edition)
 		return
 	}
 	arg := flag.Arg(0)
@@ -56,7 +56,7 @@ func main() {
 		fmt.Println("What do you want to open on your phone?")
 		fmt.Println("  a port on this computer      e.g. 3000")
 		fmt.Println("  another computer's app       e.g. 192.168.1.20:8080")
-		fmt.Println("  another pocketport's link    e.g. http://192.168.1.20:7777/?pp=...")
+		fmt.Println("  another localplace's link    e.g. http://192.168.1.20:7777/?pp=...")
 		arg = ask("> ")
 	case flag.NArg() == 0:
 		usage()
@@ -110,7 +110,7 @@ func main() {
 	a.printBanner()
 	if !t.up() {
 		if t.local() {
-			warn("Nothing is answering on localhost:%d yet. Start your app; pocketport will pick it up.", t.port)
+			warn("Nothing is answering on localhost:%d yet. Start your app; localplace will pick it up.", t.port)
 		} else {
 			warn("Can't reach %s yet. Check that computer is on and the app is running there.", t)
 		}
@@ -124,7 +124,7 @@ func main() {
 			st.save()
 		}
 		if st != nil && st.path != "" {
-			fmt.Println("\nStopped. Paired devices reconnect next time; \"pocketport forget all\" unpairs them.")
+			fmt.Println("\nStopped. Paired devices reconnect next time; \"localplace forget all\" unpairs them.")
 		} else {
 			fmt.Println("\nStopped. The link no longer works.")
 		}
@@ -138,7 +138,7 @@ func main() {
 }
 
 // flagsFirst moves options in front of the target so both
-// "pocketport 3000 -listen 8000" and "pocketport -listen 8000 3000" work.
+// "localplace 3000 -listen 8000" and "localplace -listen 8000 3000" work.
 func flagsFirst(args []string) []string {
 	var flags, rest []string
 	for i := 0; i < len(args); i++ {
@@ -184,22 +184,22 @@ func ask(prompt string) string {
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `pocketport — open a localhost app on your phone.
+	fmt.Fprint(os.Stderr, `localplace — open a localhost app on your phone.
 
 Usage:
-  pocketport <target> [options]
+  localplace <target> [options]
 
 Targets:
   3000                                  app on this computer
   192.168.1.20:8080                     app on another computer
-  "http://192.168.1.20:7777/?pp=..."    another pocketport (daisy chain)
+  "http://192.168.1.20:7777/?pp=..."    another localplace (daisy chain)
 
 Then scan the QR code with your phone. Paired devices are remembered, so
 next time they reconnect without scanning.
 
 Commands:
-  pocketport devices          list paired devices
-  pocketport forget <id|all>  unpair a device, or everything
+  localplace devices          list paired devices
+  localplace forget <id|all>  unpair a device, or everything
 
 Options:
 `)
@@ -278,9 +278,9 @@ func (a *app) printBanner() {
 	if edition != "free" {
 		ed = " " + edition
 	}
-	fmt.Printf("\n  pocketport%s %s — sharing %s with your local network\n", ed, version, t)
+	fmt.Printf("\n  localplace%s %s — sharing %s with your local network\n", ed, version, t)
 	if t.chained() {
-		fmt.Println("  (daisy chain: your phone → this computer → that pocketport → its app)")
+		fmt.Println("  (daisy chain: your phone → this computer → that localplace → its app)")
 	} else if !t.local() {
 		fmt.Println("  (relay: your phone → this computer → that computer)")
 	}
@@ -303,7 +303,7 @@ func (a *app) printBanner() {
 	}
 	if st != nil {
 		fmt.Println("  To chain another computer through this one, run there:")
-		fmt.Printf("    pocketport \"%s\"\n", plainLink(ips[0], a.port, st.pairingSecret()))
+		fmt.Printf("    localplace \"%s\"\n", plainLink(ips[0], a.port, st.pairingSecret()))
 	}
 	for _, l := range a.bannerExtras {
 		fmt.Println("  " + l)
@@ -337,7 +337,7 @@ func warn(format string, a ...any) {
 }
 
 func fatal(format string, a ...any) {
-	fmt.Fprintf(os.Stderr, "pocketport: "+format+"\n", a...)
+	fmt.Fprintf(os.Stderr, "localplace: "+format+"\n", a...)
 	if runtime.GOOS == "windows" && isTerminal() {
 		ask("Press Enter to close.")
 	}

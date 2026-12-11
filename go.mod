@@ -1,4 +1,4 @@
-module github.com/pocketport/pocketport
+module github.com/localplace/localplace
 
 go 1.24.7
 

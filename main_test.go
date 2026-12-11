@@ -21,12 +21,12 @@ func startApp(t *testing.T, h http.HandlerFunc) int {
 	return srv.Listener.Addr().(*net.TCPAddr).Port
 }
 
-func startPocketport(t *testing.T, port int, token string) *httptest.Server {
+func startlocalplace(t *testing.T, port int, token string) *httptest.Server {
 	t.Helper()
-	return startPocketportTo(t, target{scheme: "http", host: "localhost", port: port}, token)
+	return startlocalplaceTo(t, target{scheme: "http", host: "localhost", port: port}, token)
 }
 
-func startPocketportTo(t *testing.T, tg target, token string) *httptest.Server {
+func startlocalplaceTo(t *testing.T, tg target, token string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(newHandler(config{target: tg, state: memState(token), lanOnly: true, listenPort: 7777}))
 	t.Cleanup(srv.Close)
@@ -51,7 +51,7 @@ func TestSecretLinkFlow(t *testing.T) {
 		gotHost, gotCookie, gotQuery = r.Host, r.Header.Get("Cookie"), r.URL.RawQuery
 		io.WriteString(w, "hello from my app")
 	})
-	pp := startPocketport(t, app, "secret123")
+	pp := startlocalplace(t, app, "secret123")
 	c := noRedirects()
 
 	// No link, no entry.
@@ -91,7 +91,7 @@ func TestSecretLinkFlow(t *testing.T) {
 	if gotHost != fmt.Sprintf("localhost:%d", app) {
 		t.Errorf("app saw Host %q, want localhost", gotHost)
 	}
-	if strings.Contains(gotCookie, "pocketport_7777") || !strings.Contains(gotCookie, "session=app-own") {
+	if strings.Contains(gotCookie, "localplace_7777") || !strings.Contains(gotCookie, "session=app-own") {
 		t.Errorf("app saw Cookie %q", gotCookie)
 	}
 	if gotQuery != "x=1" {
@@ -101,7 +101,7 @@ func TestSecretLinkFlow(t *testing.T) {
 
 func TestTooManyWrongLinksThenRightOneStillWorks(t *testing.T) {
 	app := startApp(t, func(w http.ResponseWriter, r *http.Request) {})
-	pp := startPocketport(t, app, "secret123")
+	pp := startlocalplace(t, app, "secret123")
 	c := noRedirects()
 	var last int
 	for i := 0; i < maxFails+1; i++ {
@@ -121,7 +121,7 @@ func TestLocalhostRedirectIsRewritten(t *testing.T) {
 	app := startApp(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://localhost:3000/login?next=/", http.StatusFound)
 	})
-	pp := startPocketport(t, app, "")
+	pp := startlocalplace(t, app, "")
 	resp, _ := noRedirects().Get(pp.URL + "/")
 	if loc := resp.Header.Get("Location"); loc != "/login?next=/" {
 		t.Fatalf("Location = %q, want /login?next=/", loc)
@@ -132,7 +132,7 @@ func TestAppDownShowsFriendlyPage(t *testing.T) {
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
-	pp := startPocketport(t, port, "")
+	pp := startlocalplace(t, port, "")
 	resp, _ := http.Get(pp.URL + "/")
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 502 || !strings.Contains(string(body), "isn't running") {
@@ -155,7 +155,7 @@ func TestWebSocketUpgrade(t *testing.T) {
 		rw.WriteString("echo:" + line)
 		rw.Flush()
 	})
-	pp := startPocketport(t, app, "")
+	pp := startlocalplace(t, app, "")
 	conn, err := net.Dial("tcp", strings.TrimPrefix(pp.URL, "http://"))
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestPublicDeviceBlocked(t *testing.T) {
 	}
 }
 
-// phone → A → B → app, where B is a pocketport with its own secret.
+// phone → A → B → app, where B is a localplace with its own secret.
 func TestDaisyChain(t *testing.T) {
 	var seen http.Header
 	app := startApp(t, func(w http.ResponseWriter, r *http.Request) {
@@ -214,12 +214,12 @@ func TestDaisyChain(t *testing.T) {
 		}
 		io.WriteString(w, "app at the end of the chain")
 	})
-	b := startPocketport(t, app, "secretB")
+	b := startlocalplace(t, app, "secretB")
 	tg, err := parseTarget(b.URL + "/?pp=secretB")
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := startPocketportTo(t, tg, "secretA")
+	a := startlocalplaceTo(t, tg, "secretA")
 
 	// The phone opens A's link and follows redirects with a cookie jar.
 	jar := &cookieJar{}
@@ -233,7 +233,7 @@ func TestDaisyChain(t *testing.T) {
 		t.Fatalf("body = %q (status %d)", body, resp.StatusCode)
 	}
 	if seen.Get(keyHeader) != "" {
-		t.Error("the app received a pocketport key header")
+		t.Error("the app received a localplace key header")
 	}
 	if hops := strings.Split(seen.Get(viaHeader), ","); len(hops) != 2 {
 		t.Errorf("via = %q, want two hops", seen.Get(viaHeader))
@@ -254,9 +254,9 @@ func TestDaisyChain(t *testing.T) {
 
 func TestChainWithWrongKeyRejected(t *testing.T) {
 	app := startApp(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "secret stuff") })
-	b := startPocketport(t, app, "secretB")
+	b := startlocalplace(t, app, "secretB")
 	tg, _ := parseTarget(b.URL + "/?pp=OLDKEY")
-	a := startPocketportTo(t, tg, "")
+	a := startlocalplaceTo(t, tg, "")
 	resp, _ := http.Get(a.URL + "/")
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 502 || !strings.Contains(string(body), "Chain link expired") || strings.Contains(string(body), "secret stuff") {
@@ -264,13 +264,13 @@ func TestChainWithWrongKeyRejected(t *testing.T) {
 	}
 }
 
-// Two pocketports pointed at each other must not forward forever.
+// Two localplaces pointed at each other must not forward forever.
 func TestLoopDetected(t *testing.T) {
 	var aHandler http.Handler
 	a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { aHandler.ServeHTTP(w, r) }))
 	defer a.Close()
 	aPort := a.Listener.Addr().(*net.TCPAddr).Port
-	b := startPocketportTo(t, target{scheme: "http", host: "127.0.0.1", port: aPort}, "")
+	b := startlocalplaceTo(t, target{scheme: "http", host: "127.0.0.1", port: aPort}, "")
 	bPort := b.Listener.Addr().(*net.TCPAddr).Port
 	aHandler = newHandler(config{target: target{scheme: "http", host: "127.0.0.1", port: bPort}, lanOnly: true})
 
@@ -288,7 +288,7 @@ func TestRemoteTarget(t *testing.T) {
 	var host string
 	app := startApp(t, func(w http.ResponseWriter, r *http.Request) { host = r.Host; io.WriteString(w, "remote app") })
 	tg, _ := parseTarget(fmt.Sprintf("127.0.0.1:%d", app))
-	pp := startPocketportTo(t, tg, "")
+	pp := startlocalplaceTo(t, tg, "")
 	resp, _ := http.Get(pp.URL + "/")
 	body, _ := io.ReadAll(resp.Body)
 	if string(body) != "remote app" {
@@ -303,7 +303,7 @@ func TestRemoteTarget(t *testing.T) {
 	closed := l.Addr().(*net.TCPAddr).Port
 	l.Close()
 	tg, _ = parseTarget(fmt.Sprintf("127.0.0.2:%d", closed))
-	pp = startPocketportTo(t, tg, "")
+	pp = startlocalplaceTo(t, tg, "")
 	resp, _ = http.Get(pp.URL + "/")
 	body, _ = io.ReadAll(resp.Body)
 	if resp.StatusCode != 502 || !strings.Contains(string(body), "Can't reach the next computer") {

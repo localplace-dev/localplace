@@ -48,7 +48,7 @@ func serveState(t *testing.T, app int, st *state, roll time.Duration) *httptest.
 }
 
 func TestDevicesRememberedAcrossRestart(t *testing.T) {
-	t.Setenv("POCKETPORT_HOME", t.TempDir())
+	t.Setenv("LOCALPLACE_HOME", t.TempDir())
 	app := startApp(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
 	tg := target{scheme: "http", host: "localhost", port: app}
 
@@ -91,7 +91,7 @@ func TestDevicesRememberedAcrossRestart(t *testing.T) {
 
 func TestFreshSavesNothing(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("POCKETPORT_HOME", dir)
+	t.Setenv("LOCALPLACE_HOME", dir)
 	st := loadState(target{scheme: "http", host: "localhost", port: 1}, true)
 	st.addDevice("x", "1.2.3.4", false)
 	st.save()
@@ -145,7 +145,7 @@ func TestRollingCredentials(t *testing.T) {
 	}
 }
 
-// A chain hop pairs once, survives the next pocketport rolling its key, and
+// A chain hop pairs once, survives the next localplace rolling its key, and
 // re-pairs by itself if it was forgotten there.
 func TestChainPairsRollsAndRepairs(t *testing.T) {
 	var seen http.Header
@@ -153,7 +153,7 @@ func TestChainPairsRollsAndRepairs(t *testing.T) {
 	stB := memState("secretB")
 	b := serveState(t, app, stB, time.Nanosecond)
 	tg, _ := parseTarget(b.URL + "/?pp=secretB")
-	a := startPocketportTo(t, tg, "")
+	a := startlocalplaceTo(t, tg, "")
 
 	for i := 0; i < 3; i++ {
 		if _, body := get(t, a.URL+"/", nil); body != "end" {
