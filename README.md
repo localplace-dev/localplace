@@ -66,6 +66,12 @@ On a Mac the first run may say the app "can't be verified". Run `xattr -d com.ap
 
 **With Go installed:** `go install localplace.dev@latest`
 
+**Check your download (optional):** every release file is built by GitHub Actions and signed. With the [GitHub CLI](https://cli.github.com):
+```sh
+gh attestation verify localplace-macos-arm64 --repo localplace-dev/localplace
+```
+To report a security problem, see [SECURITY.md](SECURITY.md).
+
 ## Usage
 
 ```

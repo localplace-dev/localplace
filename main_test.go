@@ -299,7 +299,12 @@ func TestRemoteTarget(t *testing.T) {
 	}
 
 	// A remote computer that doesn't answer gets a clear page, not a crash.
-	l, _ := net.Listen("tcp", "127.0.0.2:0")
+	// The free port comes from 127.0.0.1: macOS has no 127.0.0.2 to listen on,
+	// but 127.0.0.2 still counts as "another computer" and refuses or times out.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
 	closed := l.Addr().(*net.TCPAddr).Port
 	l.Close()
 	tg, _ = parseTarget(fmt.Sprintf("127.0.0.2:%d", closed))
