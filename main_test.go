@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -19,9 +20,14 @@ func startApp(t *testing.T, h http.HandlerFunc) int {
 	return srv.Listener.Addr().(*net.TCPAddr).Port
 }
 
-func startPocketport(t *testing.T, target int, token string) *httptest.Server {
+func startPocketport(t *testing.T, port int, token string) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(newHandler(target, token, true))
+	return startPocketportTo(t, target{scheme: "http", host: "localhost", port: port}, token)
+}
+
+func startPocketportTo(t *testing.T, tg target, token string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(newHandler(config{target: tg, token: token, lanOnly: true, listenPort: 7777}))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -76,7 +82,7 @@ func TestSecretLinkFlow(t *testing.T) {
 	if gotHost != fmt.Sprintf("localhost:%d", app) {
 		t.Errorf("app saw Host %q, want localhost", gotHost)
 	}
-	if strings.Contains(gotCookie, "pocketport_") || !strings.Contains(gotCookie, "session=app-own") {
+	if strings.Contains(gotCookie, "pocketport_7777") || !strings.Contains(gotCookie, "session=app-own") {
 		t.Errorf("app saw Cookie %q", gotCookie)
 	}
 	if gotQuery != "x=1" {
@@ -178,7 +184,7 @@ func TestIsPrivate(t *testing.T) {
 }
 
 func TestPublicDeviceBlocked(t *testing.T) {
-	h := newHandler(1, "", true)
+	h := newHandler(config{target: target{scheme: "http", host: "localhost", port: 1}, lanOnly: true})
 	r := httptest.NewRequest("GET", "/", nil)
 	r.RemoteAddr = "8.8.8.8:5555"
 	w := httptest.NewRecorder()
@@ -187,3 +193,148 @@ func TestPublicDeviceBlocked(t *testing.T) {
 		t.Fatalf("got %d, want 403", w.Code)
 	}
 }
+
+// phone → A → B → app, where B is a pocketport with its own secret.
+func TestDaisyChain(t *testing.T) {
+	var seen http.Header
+	app := startApp(t, func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Header.Clone()
+		if r.URL.Path == "/go" {
+			http.Redirect(w, r, fmt.Sprintf("http://localhost:%s/done", strings.Split(r.Host, ":")[1]), 302)
+			return
+		}
+		io.WriteString(w, "app at the end of the chain")
+	})
+	b := startPocketport(t, app, "secretB")
+	tg, err := parseTarget(b.URL + "/?pp=secretB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := startPocketportTo(t, tg, "secretA")
+
+	// The phone opens A's link and follows redirects with a cookie jar.
+	jar := &cookieJar{}
+	c := &http.Client{Jar: jar}
+	resp, err := c.Get(a.URL + "/?pp=secretA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	if string(body) != "app at the end of the chain" {
+		t.Fatalf("body = %q (status %d)", body, resp.StatusCode)
+	}
+	if seen.Get(keyHeader) != "" {
+		t.Error("the app received a pocketport key header")
+	}
+	if hops := strings.Split(seen.Get(viaHeader), ","); len(hops) != 2 {
+		t.Errorf("via = %q, want two hops", seen.Get(viaHeader))
+	}
+
+	// A redirect to localhost at the end comes back relative through both hops.
+	resp, _ = (&http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Get(a.URL + "/go")
+	if loc := resp.Header.Get("Location"); loc != "/done" {
+		t.Errorf("Location = %q, want /done", loc)
+	}
+
+	// Without A's cookie the phone is turned away at A.
+	resp, _ = http.Get(a.URL + "/")
+	if resp.StatusCode != 401 {
+		t.Errorf("no cookie: got %d, want 401", resp.StatusCode)
+	}
+}
+
+func TestChainWithWrongKeyRejected(t *testing.T) {
+	app := startApp(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "secret stuff") })
+	b := startPocketport(t, app, "secretB")
+	tg, _ := parseTarget(b.URL + "/?pp=OLDKEY")
+	a := startPocketportTo(t, tg, "")
+	resp, _ := http.Get(a.URL + "/")
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 401 || strings.Contains(string(body), "secret stuff") {
+		t.Fatalf("got %d %q", resp.StatusCode, body)
+	}
+}
+
+// Two pocketports pointed at each other must not forward forever.
+func TestLoopDetected(t *testing.T) {
+	var aHandler http.Handler
+	a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { aHandler.ServeHTTP(w, r) }))
+	defer a.Close()
+	aPort := a.Listener.Addr().(*net.TCPAddr).Port
+	b := startPocketportTo(t, target{scheme: "http", host: "127.0.0.1", port: aPort}, "")
+	bPort := b.Listener.Addr().(*net.TCPAddr).Port
+	aHandler = newHandler(config{target: target{scheme: "http", host: "127.0.0.1", port: bPort}, lanOnly: true})
+
+	resp, err := http.Get(a.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusLoopDetected {
+		t.Fatalf("got %d, want 508", resp.StatusCode)
+	}
+}
+
+// Relay to an app on "another computer" (here: 127.0.0.1 by address).
+func TestRemoteTarget(t *testing.T) {
+	var host string
+	app := startApp(t, func(w http.ResponseWriter, r *http.Request) { host = r.Host; io.WriteString(w, "remote app") })
+	tg, _ := parseTarget(fmt.Sprintf("127.0.0.1:%d", app))
+	pp := startPocketportTo(t, tg, "")
+	resp, _ := http.Get(pp.URL + "/")
+	body, _ := io.ReadAll(resp.Body)
+	if string(body) != "remote app" {
+		t.Fatalf("body %q", body)
+	}
+	if host != fmt.Sprintf("localhost:%d", app) {
+		t.Errorf("Host %q", host)
+	}
+
+	// A remote computer that doesn't answer gets a clear page, not a crash.
+	l, _ := net.Listen("tcp", "127.0.0.2:0")
+	closed := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	tg, _ = parseTarget(fmt.Sprintf("127.0.0.2:%d", closed))
+	pp = startPocketportTo(t, tg, "")
+	resp, _ = http.Get(pp.URL + "/")
+	body, _ = io.ReadAll(resp.Body)
+	if resp.StatusCode != 502 || !strings.Contains(string(body), "Can't reach the next computer") {
+		t.Fatalf("unreachable: got %d %q", resp.StatusCode, body)
+	}
+}
+
+func TestParseTarget(t *testing.T) {
+	cases := map[string]target{
+		"3000":                       {scheme: "http", host: "localhost", port: 3000},
+		":3000":                      {scheme: "http", host: "localhost", port: 3000},
+		"localhost:5173":             {scheme: "http", host: "localhost", port: 5173},
+		"192.168.1.20:8080":          {scheme: "http", host: "192.168.1.20", port: 8080},
+		"nas.local:5000":             {scheme: "http", host: "nas.local", port: 5000},
+		"[fe80::1]:80":               {scheme: "http", host: "fe80::1", port: 80},
+		"http://10.0.0.2:7777/?pp=k": {scheme: "http", host: "10.0.0.2", port: 7777, key: "k"},
+		"https://box.lan":            {scheme: "https", host: "box.lan", port: 443},
+	}
+	for in, want := range cases {
+		got, err := parseTarget(in)
+		if err != nil || got != want {
+			t.Errorf("parseTarget(%q) = %+v, %v; want %+v", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "abc", "99999", "ftp://x", "host:abc"} {
+		if _, err := parseTarget(bad); err == nil {
+			t.Errorf("parseTarget(%q) should fail", bad)
+		}
+	}
+}
+
+func TestFlagsFirst(t *testing.T) {
+	got := strings.Join(flagsFirst([]string{"3000", "-listen", "8000", "--no-auth"}), " ")
+	if got != "-listen 8000 --no-auth 3000" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// cookieJar is a minimal jar that ignores ports and paths, like browsers do for ports.
+type cookieJar struct{ c []*http.Cookie }
+
+func (j *cookieJar) SetCookies(_ *url.URL, cs []*http.Cookie) { j.c = append(j.c, cs...) }
+func (j *cookieJar) Cookies(*url.URL) []*http.Cookie          { return j.c }

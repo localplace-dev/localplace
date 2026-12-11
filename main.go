@@ -1,43 +1,38 @@
 // pocketport: open a localhost app on your phone. One command, no account,
-// no subscription, no cloud. Traffic stays on your own Wi-Fi.
+// no subscription, no cloud. Traffic stays on your own network.
 //
-//	pocketport 3000
+//	pocketport 3000                       app on this computer
+//	pocketport 192.168.1.20:8080          app on another computer
+//	pocketport "http://192.168.1.20:7777/?pp=..."   chain to another pocketport
 package main
 
 import (
 	"bufio"
 	"context"
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/base32"
 	"errors"
 	"flag"
 	"fmt"
 	"net"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
 	"os"
 	"os/signal"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
 var version = "dev"
 
-const tokenParam = "pp"
-
 func main() {
 	listenPort := flag.Int("listen", 7777, "port your phone connects to (falls back to a free port if taken)")
-	allowAny := flag.Bool("allow-any-network", false, "accept devices outside private LAN ranges (not recommended)")
-	noAuth := flag.Bool("no-auth", false, "disable the secret link (anyone on your Wi-Fi can open it)")
+	allowAny := flag.Bool("allow-any-network", false, "accept devices outside private network ranges (not recommended)")
+	noAuth := flag.Bool("no-auth", false, "disable the secret link (anyone on your network can open it)")
 	showVersion := flag.Bool("version", false, "print version")
 	flag.Usage = usage
-	flag.Parse()
+	flag.CommandLine.Parse(flagsFirst(os.Args[1:]))
 
 	if *showVersion {
 		fmt.Println("pocketport", version)
@@ -50,17 +45,21 @@ func main() {
 		os.Exit(2)
 	case flag.NArg() == 0 && isTerminal():
 		// Double-clicked, or run with no arguments: just ask.
-		arg = ask("Which localhost port do you want on your phone? (e.g. 3000): ")
+		fmt.Println("What do you want to open on your phone?")
+		fmt.Println("  a port on this computer      e.g. 3000")
+		fmt.Println("  another computer's app       e.g. 192.168.1.20:8080")
+		fmt.Println("  another pocketport's link    e.g. http://192.168.1.20:7777/?pp=...")
+		arg = ask("> ")
 	case flag.NArg() == 0:
 		usage()
 		os.Exit(2)
 	}
-	target, err := strconv.Atoi(strings.TrimPrefix(strings.TrimPrefix(arg, "localhost"), ":"))
-	if err != nil || target < 1 || target > 65535 {
-		fatal("%q is not a port number. Example: pocketport 3000", arg)
+	t, err := parseTarget(arg)
+	if err != nil {
+		fatal("%v", err)
 	}
 
-	ln, err := listen(*listenPort, target)
+	ln, err := listen(*listenPort, t)
 	if err != nil {
 		fatal("could not open a port for your phone: %v", err)
 	}
@@ -71,12 +70,16 @@ func main() {
 		token = newToken()
 	}
 
-	h := newHandler(target, token, !*allowAny)
+	h := newHandler(config{target: t, token: token, lanOnly: !*allowAny, listenPort: port})
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 15 * time.Second}
 
-	printBanner(target, port, token)
-	if !targetUp(target) {
-		warn("Nothing is answering on localhost:%d yet. Start your app; pocketport will pick it up.", target)
+	printBanner(t, port, token)
+	if !t.up() {
+		if t.local() {
+			warn("Nothing is answering on localhost:%d yet. Start your app; pocketport will pick it up.", t.port)
+		} else {
+			warn("Can't reach %s yet. Check that computer is on and the app is running there.", t)
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -91,6 +94,30 @@ func main() {
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fatal("%v", err)
 	}
+}
+
+// flagsFirst moves options in front of the target so both
+// "pocketport 3000 -listen 8000" and "pocketport -listen 8000 3000" work.
+func flagsFirst(args []string) []string {
+	var flags, rest []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			rest = append(rest, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(a, "-") && len(a) > 1 {
+			flags = append(flags, a)
+			name := strings.TrimLeft(a, "-")
+			if (name == "listen") && i+1 < len(args) {
+				i++
+				flags = append(flags, args[i])
+			}
+			continue
+		}
+		rest = append(rest, a)
+	}
+	return append(flags, rest...)
 }
 
 func isTerminal() bool {
@@ -108,19 +135,24 @@ func usage() {
 	fmt.Fprint(os.Stderr, `pocketport — open a localhost app on your phone.
 
 Usage:
-  pocketport <port> [options]
+  pocketport <target> [options]
 
-Example:
-  pocketport 3000      then scan the QR code with your phone
+Targets:
+  3000                                  app on this computer
+  192.168.1.20:8080                     app on another computer
+  "http://192.168.1.20:7777/?pp=..."    another pocketport (daisy chain)
+
+Then scan the QR code with your phone.
 
 Options:
 `)
 	flag.PrintDefaults()
 }
 
-// listen opens 0.0.0.0:want, or any free port if that one is taken.
-func listen(want, target int) (net.Listener, error) {
-	if want != target {
+// listen opens want on all interfaces, or any free port if that one is
+// taken (or is the port of the local app being shared).
+func listen(want int, t target) (net.Listener, error) {
+	if !(t.local() && want == t.port) {
 		if ln, err := net.Listen("tcp", fmt.Sprintf(":%d", want)); err == nil {
 			return ln, nil
 		}
@@ -136,240 +168,8 @@ func newToken() string {
 	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
 }
 
-// ---------------------------------------------------------------- proxy
-
-type handler struct {
-	target  int
-	token   string
-	lanOnly bool
-	cookie  string
-	proxy   *httputil.ReverseProxy
-	seenMu  sync.Mutex
-	seen    map[string]bool
-	failMu  sync.Mutex
-	fails   map[string]*failCount
-}
-
-type failCount struct {
-	n     int
-	since time.Time
-}
-
-// Wrong links allowed per device per minute before it must wait. The secret
-// has 120 bits, so this is a courtesy against noise, not the real protection.
-const maxFails = 10
-
-func newHandler(target int, token string, lanOnly bool) *handler {
-	h := &handler{
-		target:  target,
-		token:   token,
-		lanOnly: lanOnly,
-		cookie:  fmt.Sprintf("pocketport_%d", target),
-		seen:    map[string]bool{},
-		fails:   map[string]*failCount{},
-	}
-	local := fmt.Sprintf("localhost:%d", target)
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	transport.DialContext = dialLocal(target)
-	h.proxy = &httputil.ReverseProxy{
-		Transport: transport,
-		Rewrite: func(r *httputil.ProxyRequest) {
-			r.Out.URL.Scheme = "http"
-			r.Out.URL.Host = local
-			// Look like a local request so dev servers (Vite, Next, Django...)
-			// don't reject the phone's Host or Origin.
-			r.Out.Host = local
-			if r.Out.Header.Get("Origin") != "" {
-				r.Out.Header.Set("Origin", "http://"+local)
-			}
-			if ref := r.Out.Header.Get("Referer"); ref != "" {
-				if u, err := url.Parse(ref); err == nil {
-					u.Scheme, u.Host = "http", local
-					r.Out.Header.Set("Referer", u.String())
-				}
-			}
-			stripCookie(r.Out, h.cookie)
-		},
-		ModifyResponse: func(resp *http.Response) error {
-			// Redirects to http://localhost:PORT/x would send the phone to itself.
-			if loc := resp.Header.Get("Location"); loc != "" {
-				if u, err := url.Parse(loc); err == nil && isLocalHost(u.Hostname()) {
-					u.Scheme, u.Host = "", ""
-					resp.Header.Set("Location", u.String())
-				}
-			}
-			return nil
-		},
-		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			page(w, http.StatusBadGateway, "Your app isn't running",
-				fmt.Sprintf("Nothing answered on localhost:%d on the computer. Start your app there, then refresh this page.", target))
-		},
-	}
-	return h
-}
-
-func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	ip := remoteIP(r)
-	if h.lanOnly && !isPrivate(ip) {
-		page(w, http.StatusForbidden, "Blocked", "pocketport only accepts devices on your local network.")
-		return
-	}
-	if h.token == "" {
-		h.announce(ip, r)
-		h.proxy.ServeHTTP(w, r)
-		return
-	}
-
-	// First visit: the secret link carries ?pp=TOKEN. Swap it for a cookie and
-	// redirect so the token doesn't stay in the address bar or reach the app.
-	if q := r.URL.Query(); q.Has(tokenParam) {
-		if !equal(q.Get(tokenParam), h.token) {
-			if h.fail(ip) {
-				page(w, http.StatusTooManyRequests, "Too many tries", "Wait a minute, then scan the QR code shown on your computer.")
-				return
-			}
-			page(w, http.StatusUnauthorized, "That link is out of date", "Scan the QR code currently shown on your computer.")
-			return
-		}
-		http.SetCookie(w, &http.Cookie{
-			Name: h.cookie, Value: h.token, Path: "/",
-			HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		})
-		q.Del(tokenParam)
-		u := *r.URL
-		u.RawQuery = q.Encode()
-		h.announce(ip, r)
-		http.Redirect(w, r, u.RequestURI(), http.StatusFound)
-		return
-	}
-
-	if c, err := r.Cookie(h.cookie); err == nil && equal(c.Value, h.token) {
-		h.proxy.ServeHTTP(w, r)
-		return
-	}
-	page(w, http.StatusUnauthorized, "Scan the QR code",
-		"This page is private. Open it by scanning the QR code shown on the computer running pocketport.")
-}
-
-func (h *handler) announce(ip net.IP, r *http.Request) {
-	key := ip.String()
-	h.seenMu.Lock()
-	defer h.seenMu.Unlock()
-	if h.seen[key] {
-		return
-	}
-	h.seen[key] = true
-	fmt.Printf("  %s  device connected: %s (%s)\n", time.Now().Format("15:04:05"), key, deviceName(r.UserAgent()))
-}
-
-// fail records a wrong link and reports whether the device is over the limit.
-func (h *handler) fail(ip net.IP) bool {
-	h.failMu.Lock()
-	defer h.failMu.Unlock()
-	f := h.fails[ip.String()]
-	if f == nil || time.Since(f.since) > time.Minute {
-		f = &failCount{since: time.Now()}
-		h.fails[ip.String()] = f
-	}
-	f.n++
-	if f.n == 1 || f.n == maxFails {
-		fmt.Printf("  %s  rejected a wrong link from %s\n", time.Now().Format("15:04:05"), ip)
-	}
-	return f.n > maxFails
-}
-
-// dialLocal reaches the app on 127.0.0.1 or ::1, whichever it listens on
-// (Node 17+ binds "localhost" to ::1 only on many systems).
-func dialLocal(port int) func(ctx context.Context, network, addr string) (net.Conn, error) {
-	d := &net.Dialer{Timeout: 3 * time.Second}
-	return func(ctx context.Context, _, _ string) (net.Conn, error) {
-		var firstErr error
-		for _, host := range []string{"127.0.0.1", "::1"} {
-			c, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
-			if err == nil {
-				return c, nil
-			}
-			if firstErr == nil {
-				firstErr = err
-			}
-		}
-		return nil, firstErr
-	}
-}
-
-func targetUp(port int) bool {
-	c, err := dialLocal(port)(context.Background(), "", "")
-	if err != nil {
-		return false
-	}
-	c.Close()
-	return true
-}
-
-func stripCookie(r *http.Request, name string) {
-	cookies := r.Cookies()
-	r.Header.Del("Cookie")
-	for _, c := range cookies {
-		if c.Name != name {
-			r.AddCookie(c)
-		}
-	}
-}
-
-func equal(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
-
-func remoteIP(r *http.Request) net.IP {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	return net.ParseIP(host)
-}
-
-var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
-
-func isPrivate(ip net.IP) bool {
-	if ip == nil {
-		return false
-	}
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip)
-}
-
-func isLocalHost(h string) bool {
-	return h == "localhost" || h == "127.0.0.1" || h == "::1" || h == "0.0.0.0"
-}
-
-func deviceName(ua string) string {
-	switch {
-	case strings.Contains(ua, "iPhone"):
-		return "iPhone"
-	case strings.Contains(ua, "iPad"):
-		return "iPad"
-	case strings.Contains(ua, "Android"):
-		return "Android"
-	case strings.Contains(ua, "Macintosh"):
-		return "Mac"
-	case strings.Contains(ua, "Windows"):
-		return "Windows"
-	case strings.Contains(ua, "Linux"):
-		return "Linux"
-	}
-	return "unknown device"
-}
-
-func page(w http.ResponseWriter, code int, title, msg string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(code)
-	fmt.Fprintf(w, `<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
-<title>%s</title><body style="font:17px system-ui;max-width:28em;margin:20vh auto;padding:0 1.5em;color:#222">
-<h2>%s</h2><p>%s</p><p style="color:#888;font-size:14px">pocketport</p>`, title, title, msg)
-}
-
 // ---------------------------------------------------------------- output
 
-// lanAddrs lists this computer's private IPv4 addresses, likeliest Wi-Fi first.
 func lanAddrs() []string {
 	type cand struct {
 		ip    string
@@ -414,9 +214,15 @@ func lanAddrs() []string {
 	return ips
 }
 
-func printBanner(target, port int, token string) {
+func printBanner(t target, port int, token string) {
 	ips := lanAddrs()
-	fmt.Printf("\n  pocketport %s — sharing localhost:%d with your local network\n\n", version, target)
+	fmt.Printf("\n  pocketport %s — sharing %s with your local network\n", version, t)
+	if t.chained() {
+		fmt.Println("  (daisy chain: your phone → this computer → that pocketport → its app)")
+	} else if !t.local() {
+		fmt.Println("  (relay: your phone → this computer → that computer)")
+	}
+	fmt.Println()
 	if len(ips) == 0 {
 		warn("This computer doesn't seem to be on a Wi-Fi or wired network. Connect it (a phone hotspot works), then run again.")
 		ips = []string{"127.0.0.1"}
@@ -436,9 +242,11 @@ func printBanner(target, port int, token string) {
 			fmt.Printf("    %s\n", link(ip))
 		}
 	}
-	fmt.Println("\n  Your phone must be on the same Wi-Fi as this computer.")
+	fmt.Println("\n  Your phone must be on the same network as this computer.")
 	if token != "" {
 		fmt.Println("  The link is secret and stops working when you press Ctrl+C.")
+		fmt.Println("  To chain another computer through this one, run there:")
+		fmt.Printf("    pocketport \"%s\"\n", link(ips[0]))
 	} else {
 		warn("--no-auth is on: anyone on this network can open your app.")
 	}

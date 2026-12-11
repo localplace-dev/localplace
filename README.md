@@ -59,13 +59,53 @@ On a Mac the first run may say the app "can't be verified". Run `xattr -d com.ap
 ## Usage
 
 ```
-pocketport <port> [options]
+pocketport <target> [options]
+
+Targets:
+  3000                                  app on this computer
+  192.168.1.20:8080                     app on another computer
+  "http://192.168.1.20:7777/?pp=..."    another pocketport (daisy chain)
 
   -listen 7777            port your phone connects to (picks a free one if taken)
   -no-auth                skip the secret link (anyone on the Wi-Fi can open it)
   -allow-any-network      accept devices outside private network ranges
   -version                print version
 ```
+
+## Daisy chaining (any mix of Windows, Mac, Linux)
+
+pocketport can forward to **another computer** or to **another pocketport**, so traffic can hop across machines:
+
+```
+phone ──► laptop (pocketport) ──► desktop (pocketport) ──► app on the desktop
+```
+
+**Share an app running on another computer.** Point pocketport at that computer's address:
+
+```sh
+pocketport 192.168.1.20:8080      # e.g. a Raspberry Pi, a NAS, a home server
+```
+
+The other computer doesn't need pocketport. Its app must accept connections from the network; pocketport handles the QR code, the secret link and the host checks.
+
+**Chain to another pocketport.** On the computer with the app, run pocketport as usual. Its screen shows a ready-made command:
+
+```
+  To chain another computer through this one, run there:
+    pocketport "http://192.168.1.20:7777/?pp=k3j9x..."
+```
+
+Run that on the next computer and scan *its* QR code with your phone. Each computer keeps its own secret, so every hop stays locked. You can chain several in a row.
+
+**When it's useful:**
+- Your phone and the app are on networks that can't see each other (for example, guest Wi-Fi and a wired office network), and one computer is on both.
+- The app runs on a computer with no screen to show a QR code.
+- You want each computer in the path to stay locked and to see who connects through it.
+
+**Built-in safety for chains:**
+- The next pocketport's secret travels in a header, never in your app's URLs, and is removed before the request reaches your app.
+- If pocketports are pointed at each other in a circle, the loop is detected and stopped with a clear message. Chains are capped at 8 hops.
+- Each hop shows who connected, for example `connected: 192.168.1.30 (another pocketport, relaying for iPhone)`.
 
 ## Security
 
@@ -87,6 +127,8 @@ pocketport <port> [options]
 2. **Windows:** make sure your Wi-Fi is set to *Private* (Settings → Network → your Wi-Fi → Network profile type) and that pocketport is allowed through the firewall.
 3. If pocketport printed more than one link, try the others. Your computer may have several network adapters.
 4. Some public, school and office Wi-Fi networks block devices from talking to each other. Use your phone's hotspot instead: connect the computer to it and run pocketport.
+
+**"Can't reach the next computer".** In a chain or relay, the computer you pointed pocketport at didn't answer. Check that it's on, on the same network, and that the app (or pocketport) is running there. If it shows "Wrong chain link", the next pocketport was restarted, so copy its new command.
 
 **"Your app isn't running".** pocketport is working, but nothing answered on `localhost:<port>`. Start your app and refresh.
 
