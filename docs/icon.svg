@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 120 120" role="img" aria-label="localplace icon">
+  <rect width="120" height="120" rx="27" fill="#16181D"/>
+  <g transform="translate(60 60) scale(0.75) translate(-58 -62)" fill="none" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#FFFFFF"><circle cx="56" cy="60" r="15"/><path d="M71 45 V66 a10 10 0 0 0 20 0 V60 A35 35 0 1 0 49.9 94.5"/></g>
+    <g stroke="#5B9BFF"><path d="M49.9 94.5 A35 35 0 0 0 82.8 82.5"/><polyline points="81.5,99.6 82.8,82.5 66.1,86.8"/></g>
+  </g>
+</svg>

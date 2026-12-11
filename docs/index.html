@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="go-import" content="localplace.dev git https://github.com/localplace-dev/localplace">
+<meta name="go-source" content="localplace.dev https://github.com/localplace-dev/localplace https://github.com/localplace-dev/localplace/tree/main{/dir} https://github.com/localplace-dev/localplace/blob/main{/dir}/{file}#L{line}">
+<title>localplace: open localhost on your phone</title>
+<meta name="description" content="Open the app running on your computer's localhost on your phone. One command. No account, no subscription, no cloud.">
+<meta property="og:title" content="localplace">
+<meta property="og:description" content="There's no place like 127.0.0.1, now on your phone, safely.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<style>
+  :root {
+    --bg: #ffffff; --fg: #16181d; --muted: #5b6270; --line: #e4e7ec;
+    --accent: #1f6feb; --code-bg: #f4f6f8;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --fg: #eef0f3; --muted: #9aa3b2; --line: #262a33;
+            --accent: #5b9bff; --code-bg: #171a21; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 24px 80px; }
+  header { text-align: center; }
+  header img { width: 132px; height: 132px; }
+  .dark-logo { display: none; }
+  @media (prefers-color-scheme: dark) { .light-logo { display: none; } .dark-logo { display: inline; } }
+  h1 { font-size: 44px; letter-spacing: -0.02em; margin: 8px 0 4px; }
+  .tag { color: var(--muted); font-style: italic; margin: 0 0 28px; }
+  .pitch { font-size: 20px; font-weight: 600; text-align: center; margin: 0 auto 32px; max-width: 560px; }
+  pre, code { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px;
+        padding: 16px 18px; overflow-x: auto; font-size: 15px; margin: 0 0 12px; }
+  .hero-cmd { font-size: 22px; text-align: center; }
+  h2 { font-size: 24px; margin: 48px 0 12px; letter-spacing: -0.01em; }
+  ul { padding-left: 22px; } li { margin: 6px 0; }
+  a { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 14px; }
+  .note { color: var(--muted); font-size: 15px; }
+  footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line);
+           color: var(--muted); font-size: 14px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img class="light-logo" src="logo.svg" alt="localplace logo: an @ whose tail loops back as an arrow, with 127.0.0.1 riding it">
+    <img class="dark-logo" src="logo-dark.svg" alt="">
+    <h1>localplace</h1>
+    <p class="tag">There's no place like 127.0.0.1, now on your phone, safely.</p>
+  </header>
+
+  <p class="pitch">Open the app running on your computer's localhost on your phone. One command. No account, no subscription, no cloud.</p>
+  <pre class="hero-cmd">localplace 3000</pre>
+  <p style="text-align:center">Scan the QR code with your phone camera and your app opens. Traffic goes straight from your computer to your phone over your own Wi-Fi.</p>
+
+  <h2>Download</h2>
+  <table>
+    <tr><th>Computer</th><th>File</th></tr>
+    <tr><td>Windows</td><td><a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-windows-amd64.exe">localplace-windows-amd64.exe</a></td></tr>
+    <tr><td>Mac (Apple Silicon)</td><td><a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-macos-arm64">localplace-macos-arm64</a></td></tr>
+    <tr><td>Mac (Intel)</td><td><a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-macos-amd64">localplace-macos-amd64</a></td></tr>
+    <tr><td>Linux</td><td><a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-linux-amd64">localplace-linux-amd64</a> · <a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-linux-arm64">arm64</a></td></tr>
+  </table>
+  <p class="note">Checksums: <a href="https://github.com/localplace-dev/localplace/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>. All releases: <a href="https://github.com/localplace-dev/localplace/releases">GitHub Releases</a>.</p>
+  <p>With Go installed:</p>
+  <pre>go install localplace.dev@latest</pre>
+
+  <h2>Why</h2>
+  <ul>
+    <li><b>No changes to your app.</b> Keep it on localhost (IPv4 or IPv6), and localplace forwards to it.</li>
+    <li><b>Works with dev servers.</b> Vite, Next.js, Create React App, Django, Rails, Flask and more, including hot reload over WebSockets.</li>
+    <li><b>Remembers your phone.</b> Pair once, and it reconnects on the same address next time.</li>
+    <li><b>Daisy chaining.</b> Forward through other computers, across Windows, Mac and Linux.</li>
+    <li><b>One small file.</b> No installer, no runtime, no dependencies.</li>
+  </ul>
+
+  <h2>Private by default</h2>
+  <ul>
+    <li><b>Pairing, not passwords.</b> The QR link holds a random 120-bit secret. Devices without it never reach your app.</li>
+    <li><b>Each device gets its own credential,</b> stored hashed, and can be removed on its own with <code>localplace forget &lt;id&gt;</code>.</li>
+    <li><b>Local network only.</b> Devices outside private address ranges are refused, even if your router forwards the port.</li>
+    <li><b>Nothing passes through anyone else's server.</b> No account, no telemetry.</li>
+    <li><b>Want nothing remembered?</b> <code>localplace 3000 -fresh</code> saves nothing and the link dies on Ctrl+C.</li>
+  </ul>
+  <p class="note">The phone-to-computer connection is plain HTTP, like localhost itself. Use it on networks you trust, such as home Wi-Fi or your phone's hotspot.</p>
+
+  <footer>
+    <a href="https://github.com/localplace-dev/localplace">Source on GitHub</a> · MIT License
+  </footer>
+</main>
+</body>
+</html>

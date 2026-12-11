@@ -64,7 +64,7 @@ chmod +x localplace-*
 ```
 On a Mac the first run may say the app "can't be verified". Run `xattr -d com.apple.quarantine localplace-macos-arm64` once, or right-click the file, choose **Open**, then **Open** again.
 
-**With Go installed:** `go install github.com/localplace/localplace@latest`
+**With Go installed:** `go install localplace.dev@latest`
 
 ## Usage
 

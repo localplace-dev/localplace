@@ -1,4 +1,4 @@
-module github.com/localplace/localplace
+module localplace.dev
 
 go 1.24.7
 
