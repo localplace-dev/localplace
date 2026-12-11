@@ -3,6 +3,7 @@ package main
 import (
 	"net"
 	"net/http"
+	"net/http/httputil"
 	"time"
 )
 
@@ -57,4 +58,12 @@ type handlerHooks struct {
 	onRejected func(ip net.IP)
 	// secureCookie marks cookies HTTPS-only.
 	secureCookie bool
+	// maxDevices limits paired devices per share; 0 means no limit.
+	maxDevices int
+
+	// Forwarding hooks (Pro: other computers and chains).
+	rewrite        func(*httputil.ProxyRequest)
+	modifyResponse func(*http.Response)
+	roundTrip      func(next http.RoundTripper, req *http.Request) (*http.Response, error)
+	proxyError     func(w http.ResponseWriter, r *http.Request, err error) bool
 }

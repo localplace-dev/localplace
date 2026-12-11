@@ -4,64 +4,54 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// target is where localplace forwards to: an app on this computer, an app on
-// another computer, or another localplace (a daisy chain).
+// target is where localplace forwards to. The free version shares an app on
+// this computer; localplace Pro can also forward to other computers and to
+// other localplaces.
 type target struct {
 	scheme string // http or https
 	host   string // "localhost", an IP or a hostname
 	port   int
-	key    string // secret of the next localplace in a chain, if any
+	key    string // Pro: secret of the next localplace in a chain
 }
 
-// parseTarget accepts:
+// parseRemoteTarget is filled in by localplace Pro to accept targets on
+// other computers. It is nil in the free version.
+var parseRemoteTarget func(s string) (target, error)
+
+// parseTarget accepts a port on this computer:
 //
-//	3000                                  app on this computer
-//	localhost:3000                        same
-//	192.168.1.20:8080, nas.local:5000     app on another computer
-//	http://192.168.1.20:7777/?pp=abc...   another localplace's link (chain)
+//	3000
+//	:3000
+//	localhost:3000, 127.0.0.1:3000
 func parseTarget(s string) (target, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return target{}, fmt.Errorf("no port given")
 	}
-	if strings.Contains(s, "://") {
-		u, err := url.Parse(s)
-		if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
-			return target{}, fmt.Errorf("%q is not a valid http:// link", s)
+	if !strings.Contains(s, "://") {
+		if p, err := parsePort(strings.TrimPrefix(s, ":")); err == nil {
+			return target{scheme: "http", host: "localhost", port: p}, nil
 		}
-		t := target{scheme: u.Scheme, host: u.Hostname(), key: u.Query().Get(tokenParam)}
-		if p := u.Port(); p != "" {
-			if t.port, err = parsePort(p); err != nil {
+		if host, ps, err := net.SplitHostPort(s); err == nil && (host == "" || isLocalHost(host)) {
+			p, err := parsePort(ps)
+			if err != nil {
 				return target{}, err
 			}
-		} else if u.Scheme == "https" {
-			t.port = 443
-		} else {
-			t.port = 80
+			return target{scheme: "http", host: "localhost", port: p}, nil
 		}
-		return t, nil
 	}
-	if p, err := parsePort(strings.TrimPrefix(s, ":")); err == nil {
-		return target{scheme: "http", host: "localhost", port: p}, nil
+	if parseRemoteTarget != nil {
+		return parseRemoteTarget(s)
 	}
-	host, ps, err := net.SplitHostPort(s)
-	if err != nil {
-		return target{}, fmt.Errorf("%q is not a port or address. Examples: 3000, 192.168.1.20:8080", s)
+	if strings.Contains(s, "://") || strings.Contains(s, ":") {
+		return target{}, fmt.Errorf("%q is on another computer. Sharing apps on other computers and chaining localplaces are part of localplace Pro: https://localplace.dev/pro/", s)
 	}
-	p, err := parsePort(ps)
-	if err != nil {
-		return target{}, err
-	}
-	if host == "" {
-		host = "localhost"
-	}
-	return target{scheme: "http", host: host, port: p}, nil
+	return target{}, fmt.Errorf("%q is not a port. Example: localplace 3000", s)
 }
 
 func parsePort(s string) (int, error) {
@@ -72,8 +62,7 @@ func parsePort(s string) (int, error) {
 	return p, nil
 }
 
-func (t target) local() bool   { return isLocalHost(t.host) }
-func (t target) chained() bool { return t.key != "" }
+func (t target) local() bool { return isLocalHost(t.host) }
 
 // hostport is what the app should see in its Host header.
 func (t target) hostport() string {
@@ -82,10 +71,7 @@ func (t target) hostport() string {
 
 // String describes the target for people.
 func (t target) String() string {
-	switch {
-	case t.chained():
-		return fmt.Sprintf("the localplace at %s", t.hostport())
-	case t.local():
+	if t.local() {
 		return fmt.Sprintf("localhost:%d", t.port)
 	}
 	return t.hostport()

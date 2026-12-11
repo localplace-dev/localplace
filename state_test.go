@@ -42,6 +42,7 @@ func serveState(t *testing.T, app int, st *state, roll time.Duration) *httptest.
 	t.Helper()
 	h := newHandler(config{target: target{scheme: "http", host: "localhost", port: app}, state: st, lanOnly: true, listenPort: 7777})
 	h.hooks.rollEvery = roll
+	h.hooks.maxDevices = 0 // these tests pair several devices, as Pro does
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return srv
@@ -142,40 +143,6 @@ func TestRollingCredentials(t *testing.T) {
 	st.Devices[0].PrevUntil = time.Now().Add(-time.Second)
 	if resp, _ := get(t, srv.URL+"/", old); resp.StatusCode != 401 {
 		t.Errorf("old credential after grace: %d", resp.StatusCode)
-	}
-}
-
-// A chain hop pairs once, survives the next localplace rolling its key, and
-// re-pairs by itself if it was forgotten there.
-func TestChainPairsRollsAndRepairs(t *testing.T) {
-	var seen http.Header
-	app := startApp(t, func(w http.ResponseWriter, r *http.Request) { seen = r.Header.Clone(); io.WriteString(w, "end") })
-	stB := memState("secretB")
-	b := serveState(t, app, stB, time.Nanosecond)
-	tg, _ := parseTarget(b.URL + "/?pp=secretB")
-	a := startlocalplaceTo(t, tg, "")
-
-	for i := 0; i < 3; i++ {
-		if _, body := get(t, a.URL+"/", nil); body != "end" {
-			t.Fatalf("request %d: %q", i, body)
-		}
-	}
-	if len(stB.Devices) != 1 || !stB.Devices[0].Relay {
-		t.Fatalf("B should have exactly one relay device, has %d", len(stB.Devices))
-	}
-	for _, k := range []string{keyHeader, deviceHeader, renewHeader} {
-		if seen.Get(k) != "" {
-			t.Errorf("app received %s", k)
-		}
-	}
-
-	stB.forget("all")
-	get(t, a.URL+"/", nil) // refused once, A drops its credential
-	if _, body := get(t, a.URL+"/", nil); body != "end" {
-		t.Fatalf("A did not re-pair: %q", body)
-	}
-	if n := len(stB.Devices); n != 1 {
-		t.Errorf("B has %d devices after re-pair", n)
 	}
 }
 

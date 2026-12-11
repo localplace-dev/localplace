@@ -270,3 +270,13 @@ h1 { font-size: clamp(38px, 5.4vw, 58px); font-weight: 750; letter-spacing: -0.0
   .term-body { min-height: 0; }
   .phone { display: none; }
 }
+
+.eyebrow { font: 600 14px var(--mono); color: var(--accent); margin: 0 0 14px; }
+.pro-tag { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; vertical-align: 2px; }
+.pro-tag:hover { text-decoration: none; }
+.toggle-row { display: flex; justify-content: center; margin: 0 0 28px; }
+.toggle-row .toggle { margin-top: 0; align-self: center; }
+.toggle .save { margin-left: 6px; font-size: 11px; color: var(--ok); font-weight: 700; }
+.grid.two { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 640px) { .grid.two { grid-template-columns: 1fr; } }
+.compare td { font-size: 14.5px; }

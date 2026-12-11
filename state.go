@@ -27,9 +27,8 @@ type state struct {
 	Paired  time.Time `json:"pairing_issued"`
 	Devices []*device `json:"devices"`
 
-	// ChainCred is this computer's credential at the next localplace in a
-	// chain, so a restart doesn't pair again.
-	ChainCred string `json:"chain_credential,omitempty"`
+	// Extra holds settings that localplace Pro keeps per share.
+	Extra map[string]string `json:"extra,omitempty"`
 }
 
 type device struct {
@@ -196,26 +195,42 @@ func (s *state) forget(id string) int {
 	return n
 }
 
-func (s *state) chainCred() string {
+// extra reads a Pro setting saved with this share.
+func (s *state) extra(k string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.ChainCred
+	return s.Extra[k]
 }
 
-func (s *state) setChainCred(c string) {
+// setExtra saves a Pro setting with this share.
+func (s *state) setExtra(k, v string) {
 	s.mu.Lock()
-	changed := s.ChainCred != c
-	s.ChainCred = c
+	changed := s.Extra[k] != v
+	if s.Extra == nil {
+		s.Extra = map[string]string{}
+	}
+	if v == "" {
+		delete(s.Extra, k)
+	} else {
+		s.Extra[k] = v
+	}
 	s.mu.Unlock()
 	if changed {
 		s.save()
 	}
 }
 
+// deviceCount counts paired phones and computers (not localplace relays).
 func (s *state) deviceCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.Devices)
+	n := 0
+	for _, d := range s.Devices {
+		if !d.Relay {
+			n++
+		}
+	}
+	return n
 }
 
 // ---------------------------------------------------------------- commands

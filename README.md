@@ -7,9 +7,9 @@
 
 <h1 align="center">localplace</h1>
 
-<p align="center"><i>There's no place like 127.0.0.1, now on your phone, safely.</i></p>
+<p align="center"><i>We're always @ localplace.</i></p>
 
-**Open the app running on your computer's `localhost` on your phone. One command. No account, no subscription, no cloud.**
+**Open the app running on your computer's `localhost` on your phone. One command. Free, no account, no cloud.**
 
 ```
 localplace 3000
@@ -40,9 +40,24 @@ localplace does all of that for you, on your own network:
 
 - **No changes to your app.** Keep it on `localhost`, and localplace forwards to it. It also works when the app only listens on IPv6 `::1`, which Node 17+ does on many systems.
 - **Works with dev servers.** Vite, Next.js, Create React App, Django, Rails, Flask and others, including hot reload over WebSockets. Requests look like they come from `localhost`, so host checks don't block your phone.
-- **Remembers your phone.** Pair once; next time it reconnects without scanning, on the same address, so bookmarks keep working. `localplace devices` lists paired devices and `localplace forget <id>` unpairs one.
+- **Remembers your phone.** Pair once; next time it reconnects without scanning, on the same address, so bookmarks keep working. `localplace devices` lists it and `localplace forget <id>` unpairs it.
+- **Test before prod.** Whatever is running on your computer right now is what your phone sees: switch branches and refresh. Run two versions side by side with `localplace 3000` and `localplace 3001`.
 - **Private by default.** See [Security](#security).
 - **One small file.** No installer, no runtime, no dependencies.
+
+## Free and Pro
+
+The free version is open source (MIT) and does one thing well: **this computer + one phone**, per app.
+
+[localplace Pro](https://localplace.dev/pro/) ($3/month, or Company plans) adds:
+
+- **More devices**: pair as many phones and tablets as you like.
+- **Other computers**: `localplace 192.168.1.20:8080` shares an app on a Raspberry Pi, a NAS or a second laptop.
+- **Daisy chaining**: phone → laptop → desktop → app, across Windows, Mac and Linux, each hop locked.
+- **Shield**: link and device keys re-randomize on a timer, guessers get blocked, lockdown mode.
+- **Trusted HTTPS on phones**: camera, microphone, installable web apps and other secure-only features.
+
+Pro checks its license on your computer. A subscription key renews itself shortly before it runs out by sending only the key to the license server: no usage data, no device or network details. The free version never connects anywhere.
 
 ## Download
 
@@ -77,10 +92,8 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 ```
 localplace <target> [options]
 
-Targets:
-  3000                                  app on this computer
-  192.168.1.20:8080                     app on another computer
-  "http://192.168.1.20:7777/?pp=..."    another localplace (daisy chain)
+Target:
+  3000                    the port of an app on this computer
 
   -listen 7777            port your phone connects to (picks a free one if taken)
   -fresh                  remember nothing: new link, nothing saved, dies on Ctrl+C
@@ -93,45 +106,10 @@ Commands:
   localplace forget <id|all>    unpair one device, or everything
 ```
 
-## Daisy chaining (any mix of Windows, Mac, Linux)
-
-localplace can forward to **another computer** or to **another localplace**, so traffic can hop across machines:
-
-```
-phone ──► laptop (localplace) ──► desktop (localplace) ──► app on the desktop
-```
-
-**Share an app running on another computer.** Point localplace at that computer's address:
-
-```sh
-localplace 192.168.1.20:8080      # e.g. a Raspberry Pi, a NAS, a home server
-```
-
-The other computer doesn't need localplace. Its app must accept connections from the network; localplace handles the QR code, the secret link and the host checks.
-
-**Chain to another localplace.** On the computer with the app, run localplace as usual. Its screen shows a ready-made command:
-
-```
-  To chain another computer through this one, run there:
-    localplace "http://192.168.1.20:7777/?pp=k3j9x..."
-```
-
-Run that on the next computer and scan *its* QR code with your phone. Each computer keeps its own secret, so every hop stays locked. You can chain several in a row.
-
-**When it's useful:**
-- Your phone and the app are on networks that can't see each other (for example, guest Wi-Fi and a wired office network), and one computer is on both.
-- The app runs on a computer with no screen to show a QR code.
-- You want each computer in the path to stay locked and to see who connects through it.
-
-**Built-in safety for chains:**
-- Each hop pairs with the next one once, like a phone does, and is listed as a "localplace relay" device there. Its credential travels in a header that is removed before the request reaches your app. If the next computer forgets it, it pairs again automatically while its link is still valid.
-- If localplaces are pointed at each other in a circle, the loop is detected and stopped with a clear message. Chains are capped at 8 hops.
-- Each hop shows who connected, for example `connected: 192.168.1.30 (another localplace, relaying for iPhone)`.
-
 ## Security
 
 - **Pairing, not passwords.** The QR link holds a random secret (120 bits). A device without it gets a "scan the QR code" page and never reaches your app. When a phone opens the link, it gets **its own** credential in a cookie, and the secret is removed from the address bar.
-- **Each device can be removed on its own.** `localplace forget <id>` cuts off one phone without affecting the others. `localplace forget all` resets everything and makes a new link.
+- **One phone, yours.** The free version pairs one phone per app; a second device gets a page explaining how to unpair the first. `localplace forget all` resets everything and makes a new link.
 - **Want nothing remembered?** `localplace 3000 -fresh` saves nothing, and the link dies when you press Ctrl+C.
 - **Saved safely.** Settings live in your user config folder, readable only by you. Device credentials are stored hashed, never in plain text.
 - **Local network only.** Devices outside private network ranges (192.168.x, 10.x, 172.16–31.x and the like) are refused, even if your router forwards the port.
@@ -151,7 +129,7 @@ Run that on the next computer and scan *its* QR code with your phone. Each compu
 3. If localplace printed more than one link, try the others. Your computer may have several network adapters.
 4. Some public, school and office Wi-Fi networks block devices from talking to each other. Use your phone's hotspot instead: connect the computer to it and run localplace.
 
-**"Can't reach the next computer".** In a chain or relay, the computer you pointed localplace at didn't answer. Check that it's on, on the same network, and that the app (or localplace) is running there. If it shows "Wrong chain link", the next localplace was restarted, so copy its new command.
+**"This computer already has a paired phone".** The free version pairs one phone per app. Run `localplace forget all` on the computer, then scan again with the phone you want.
 
 **"Your app isn't running".** localplace is working, but nothing answered on `localhost:<port>`. Start your app and refresh.
 

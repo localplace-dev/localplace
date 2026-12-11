@@ -1,9 +1,7 @@
 // localplace: open a localhost app on your phone. One command, no account,
-// no subscription, no cloud. Traffic stays on your own network.
+// no cloud. Traffic stays on your own network.
 //
 //	localplace 3000                       app on this computer
-//	localplace 192.168.1.20:8080          app on another computer
-//	localplace "http://192.168.1.20:7777/?pp=..."   chain to another localplace
 package main
 
 import (
@@ -53,10 +51,7 @@ func main() {
 		os.Exit(2)
 	case flag.NArg() == 0 && isTerminal():
 		// Double-clicked, or run with no arguments: just ask.
-		fmt.Println("What do you want to open on your phone?")
-		fmt.Println("  a port on this computer      e.g. 3000")
-		fmt.Println("  another computer's app       e.g. 192.168.1.20:8080")
-		fmt.Println("  another localplace's link    e.g. http://192.168.1.20:7777/?pp=...")
+		fmt.Println("Which port is your app on? (e.g. 3000)")
 		arg = ask("> ")
 	case flag.NArg() == 0:
 		usage()
@@ -189,13 +184,13 @@ func usage() {
 Usage:
   localplace <target> [options]
 
-Targets:
-  3000                                  app on this computer
-  192.168.1.20:8080                     app on another computer
-  "http://192.168.1.20:7777/?pp=..."    another localplace (daisy chain)
+Target:
+  3000                 the port of an app on this computer
 
-Then scan the QR code with your phone. Paired devices are remembered, so
-next time they reconnect without scanning.
+Then scan the QR code with your phone. Your phone is remembered, so next
+time it reconnects without scanning. The free version pairs one phone per
+app; localplace Pro adds more devices, apps on other computers and daisy
+chaining (localplace.dev/pro).
 
 Commands:
   localplace devices          list paired devices
@@ -279,11 +274,6 @@ func (a *app) printBanner() {
 		ed = " " + edition
 	}
 	fmt.Printf("\n  localplace%s %s — sharing %s with your local network\n", ed, version, t)
-	if t.chained() {
-		fmt.Println("  (daisy chain: your phone → this computer → that localplace → its app)")
-	} else if !t.local() {
-		fmt.Println("  (relay: your phone → this computer → that computer)")
-	}
 	fmt.Println()
 	if len(ips) == 0 {
 		warn("This computer doesn't seem to be on a Wi-Fi or wired network. Connect it (a phone hotspot works), then run again.")
@@ -300,10 +290,6 @@ func (a *app) printBanner() {
 		if n := st.deviceCount(); n > 0 {
 			fmt.Printf("  %d paired device(s) can reconnect without scanning.\n", n)
 		}
-	}
-	if st != nil {
-		fmt.Println("  To chain another computer through this one, run there:")
-		fmt.Printf("    localplace \"%s\"\n", plainLink(ips[0], a.port, st.pairingSecret()))
 	}
 	for _, l := range a.bannerExtras {
 		fmt.Println("  " + l)

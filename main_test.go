@@ -203,141 +203,51 @@ func TestPublicDeviceBlocked(t *testing.T) {
 	}
 }
 
-// phone → A → B → app, where B is a localplace with its own secret.
-func TestDaisyChain(t *testing.T) {
-	var seen http.Header
-	app := startApp(t, func(w http.ResponseWriter, r *http.Request) {
-		seen = r.Header.Clone()
-		if r.URL.Path == "/go" {
-			http.Redirect(w, r, fmt.Sprintf("http://localhost:%s/done", strings.Split(r.Host, ":")[1]), 302)
-			return
-		}
-		io.WriteString(w, "app at the end of the chain")
-	})
-	b := startlocalplace(t, app, "secretB")
-	tg, err := parseTarget(b.URL + "/?pp=secretB")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := startlocalplaceTo(t, tg, "secretA")
-
-	// The phone opens A's link and follows redirects with a cookie jar.
-	jar := &cookieJar{}
-	c := &http.Client{Jar: jar}
-	resp, err := c.Get(a.URL + "/?pp=secretA")
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	if string(body) != "app at the end of the chain" {
-		t.Fatalf("body = %q (status %d)", body, resp.StatusCode)
-	}
-	if seen.Get(keyHeader) != "" {
-		t.Error("the app received a localplace key header")
-	}
-	if hops := strings.Split(seen.Get(viaHeader), ","); len(hops) != 2 {
-		t.Errorf("via = %q, want two hops", seen.Get(viaHeader))
-	}
-
-	// A redirect to localhost at the end comes back relative through both hops.
-	resp, _ = (&http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Get(a.URL + "/go")
-	if loc := resp.Header.Get("Location"); loc != "/done" {
-		t.Errorf("Location = %q, want /done", loc)
-	}
-
-	// Without A's cookie the phone is turned away at A.
-	resp, _ = http.Get(a.URL + "/")
-	if resp.StatusCode != 401 {
-		t.Errorf("no cookie: got %d, want 401", resp.StatusCode)
-	}
-}
-
-func TestChainWithWrongKeyRejected(t *testing.T) {
-	app := startApp(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "secret stuff") })
-	b := startlocalplace(t, app, "secretB")
-	tg, _ := parseTarget(b.URL + "/?pp=OLDKEY")
-	a := startlocalplaceTo(t, tg, "")
-	resp, _ := http.Get(a.URL + "/")
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != 502 || !strings.Contains(string(body), "Chain link expired") || strings.Contains(string(body), "secret stuff") {
-		t.Fatalf("got %d %q", resp.StatusCode, body)
-	}
-}
-
-// Two localplaces pointed at each other must not forward forever.
-func TestLoopDetected(t *testing.T) {
-	var aHandler http.Handler
-	a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { aHandler.ServeHTTP(w, r) }))
-	defer a.Close()
-	aPort := a.Listener.Addr().(*net.TCPAddr).Port
-	b := startlocalplaceTo(t, target{scheme: "http", host: "127.0.0.1", port: aPort}, "")
-	bPort := b.Listener.Addr().(*net.TCPAddr).Port
-	aHandler = newHandler(config{target: target{scheme: "http", host: "127.0.0.1", port: bPort}, lanOnly: true})
-
-	resp, err := http.Get(a.URL + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resp.StatusCode != http.StatusLoopDetected {
-		t.Fatalf("got %d, want 508", resp.StatusCode)
-	}
-}
-
-// Relay to an app on "another computer" (here: 127.0.0.1 by address).
-func TestRemoteTarget(t *testing.T) {
-	var host string
-	app := startApp(t, func(w http.ResponseWriter, r *http.Request) { host = r.Host; io.WriteString(w, "remote app") })
-	tg, _ := parseTarget(fmt.Sprintf("127.0.0.1:%d", app))
-	pp := startlocalplaceTo(t, tg, "")
-	resp, _ := http.Get(pp.URL + "/")
-	body, _ := io.ReadAll(resp.Body)
-	if string(body) != "remote app" {
-		t.Fatalf("body %q", body)
-	}
-	if host != fmt.Sprintf("localhost:%d", app) {
-		t.Errorf("Host %q", host)
-	}
-
-	// A remote computer that doesn't answer gets a clear page, not a crash.
-	// The free port comes from 127.0.0.1: macOS has no 127.0.0.2 to listen on,
-	// but 127.0.0.2 still counts as "another computer" and refuses or times out.
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed := l.Addr().(*net.TCPAddr).Port
-	l.Close()
-	tg, _ = parseTarget(fmt.Sprintf("127.0.0.2:%d", closed))
-	pp = startlocalplaceTo(t, tg, "")
-	resp, _ = http.Get(pp.URL + "/")
-	body, _ = io.ReadAll(resp.Body)
-	if resp.StatusCode != 502 || !strings.Contains(string(body), "Can't reach the next computer") {
-		t.Fatalf("unreachable: got %d %q", resp.StatusCode, body)
-	}
-}
-
 func TestParseTarget(t *testing.T) {
-	cases := map[string]target{
-		"3000":                       {scheme: "http", host: "localhost", port: 3000},
-		":3000":                      {scheme: "http", host: "localhost", port: 3000},
-		"localhost:5173":             {scheme: "http", host: "localhost", port: 5173},
-		"192.168.1.20:8080":          {scheme: "http", host: "192.168.1.20", port: 8080},
-		"nas.local:5000":             {scheme: "http", host: "nas.local", port: 5000},
-		"[fe80::1]:80":               {scheme: "http", host: "fe80::1", port: 80},
-		"http://10.0.0.2:7777/?pp=k": {scheme: "http", host: "10.0.0.2", port: 7777, key: "k"},
-		"https://box.lan":            {scheme: "https", host: "box.lan", port: 443},
-	}
-	for in, want := range cases {
+	// The free rules, whatever the build: Pro fills in parseRemoteTarget.
+	saved := parseRemoteTarget
+	parseRemoteTarget = nil
+	defer func() { parseRemoteTarget = saved }()
+
+	local := target{scheme: "http", host: "localhost", port: 3000}
+	for _, in := range []string{"3000", ":3000", "localhost:3000", "127.0.0.1:3000", "[::1]:3000", " 3000 "} {
 		got, err := parseTarget(in)
-		if err != nil || got != want {
-			t.Errorf("parseTarget(%q) = %+v, %v; want %+v", in, got, err, want)
+		if err != nil || got != local {
+			t.Errorf("parseTarget(%q) = %+v, %v; want %+v", in, got, err, local)
 		}
 	}
-	for _, bad := range []string{"", "abc", "99999", "ftp://x", "host:abc"} {
+	for _, other := range []string{"192.168.1.20:8080", "nas.local:5000", "http://10.0.0.2:7777/?pp=k"} {
+		_, err := parseTarget(other)
+		if err == nil || !strings.Contains(err.Error(), "localplace Pro") {
+			t.Errorf("parseTarget(%q) should point to Pro, got %v", other, err)
+		}
+	}
+	for _, bad := range []string{"", "abc", "99999", "localhost:abc"} {
 		if _, err := parseTarget(bad); err == nil {
 			t.Errorf("parseTarget(%q) should fail", bad)
 		}
 	}
+}
+
+// The free version pairs one phone; a second one gets a clear page, and the
+// first keeps working. Forgetting the first frees the slot.
+func TestFreePairsOnePhone(t *testing.T) {
+	app := startApp(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
+	st := memState("s")
+	h := newHandler(config{target: target{scheme: "http", host: "localhost", port: app}, state: st, lanOnly: true, listenPort: 7777})
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	phone := pair(t, srv.URL, "s", "iPhone")
+	resp, body := get(t, srv.URL+"/?pp=s", nil)
+	if resp.StatusCode != 403 || !strings.Contains(body, "already has a paired phone") || len(resp.Cookies()) != 0 {
+		t.Fatalf("second phone: %d %q", resp.StatusCode, body)
+	}
+	if _, body := get(t, srv.URL+"/", phone); body != "ok" {
+		t.Fatalf("first phone stopped working: %q", body)
+	}
+	st.forget("all")
+	pair(t, srv.URL, "s", "Android")
 }
 
 func TestFlagsFirst(t *testing.T) {

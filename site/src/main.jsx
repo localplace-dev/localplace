@@ -23,15 +23,15 @@ const STEPS = [
 const FEATURES = [
   { icon: "file", title: "No app changes", text: "Keep it on localhost, IPv4 or IPv6." },
   { icon: "refresh", title: "Hot reload works", text: "WebSockets pass through. Vite, Next.js, Django, Rails, Flask." },
+  { icon: "check", title: "Test before prod", text: "Your phone sees what's running right now. Run two versions on 3000 and 3001 to compare." },
   { icon: "link", title: "Same link every time", text: "Pair once; bookmarks keep working." },
-  { icon: "chain", title: "Hop across computers", text: "Chain through other machines, any OS." },
   { icon: "wifi", title: "Works offline", text: "Use your phone's hotspot. No mobile data needed." },
-  { icon: "terminal", title: "One small file", text: "No installer, runtime or dependencies." },
+  { icon: "chain", title: "Hop across computers", text: "Other computers and daisy chains, any OS.", pro: true },
 ];
 
 const SECURITY = [
   { icon: "key", title: "Pairing, not passwords", text: "A 120-bit secret in the QR link. Without it, nobody reaches your app." },
-  { icon: "lock", title: "One key per device", text: "Stored hashed. Remove one phone with localplace forget <id>." },
+  { icon: "lock", title: "Your phone, only yours", text: "Free pairs one phone per app, with its own key stored hashed." },
   { icon: "wifi", title: "Local network only", text: "Outside addresses are refused, even if your router forwards the port." },
   { icon: "eye", title: "You see who connects", text: "Every new device shows up in your terminal." },
   { icon: "cookie", title: "Your cookies stay yours", text: "localplace strips its own cookie before forwarding." },
@@ -70,11 +70,13 @@ const FAQ = [
   ["Is the connection encrypted?",
     "It's plain HTTP between phone and computer, like localhost itself. Use networks you trust, such as home Wi-Fi or your hotspot. localplace Pro adds trusted HTTPS."],
   ["Does anything go through your servers?",
-    "No. There are no localplace servers. Traffic goes straight from your phone to your computer."],
+    "No. Traffic goes straight from your phone to your computer. The free version never connects to the internet at all. Pro checks its license on your computer and renews it by sending only the license key, no usage or device data."],
+  ["Why does it say my computer already has a paired phone?",
+    "The free version pairs one phone per app. Run localplace forget all on the computer and scan again, or get Pro for more devices."],
   ["It says \"Your app isn't running\"",
     "localplace is up, but nothing answered on the port you gave it. Start your app and refresh."],
   ["Can I share an app on another computer?",
-    "Yes: localplace 192.168.1.20:8080, or chain to another localplace with the command it prints."],
+    "With Pro: localplace 192.168.1.20:8080 for a Raspberry Pi, NAS or second laptop, or chain localplaces across machines."],
 ];
 
 function Install() {
@@ -123,6 +125,7 @@ function Home() {
       <main>
         <section className="hero wrap">
           <div className="hero-copy rise">
+            <p className="eyebrow">We're always @ localplace</p>
             <h1>Open localhost<br />on your phone.</h1>
             <p className="lead">One command, one scan. Your app loads over your own Wi-Fi. No account, no tunnel, no cloud.</p>
             <div className="cta">
@@ -131,7 +134,7 @@ function Home() {
                 : <a className="btn primary" href="#install">Download</a>}
               <a className="btn" href="#install">Other platforms</a>
             </div>
-            <p className="small muted">Free and open source · MIT · Windows, macOS, Linux</p>
+            <p className="small muted">Free and open source · this computer + one phone · Windows, macOS, Linux</p>
           </div>
           <Demo />
         </section>
@@ -163,7 +166,7 @@ function Home() {
             {FEATURES.map((f, i) => (
               <Reveal key={f.title} delay={i % 3} className="feature">
                 <Icon name={f.icon} />
-                <div><h3>{f.title}</h3><p>{f.text}</p></div>
+                <div><h3>{f.title}{f.pro && <a className="pro-tag" href="/pro/">Pro</a>}</h3><p>{f.text}</p></div>
               </Reveal>
             ))}
           </div>
@@ -206,8 +209,8 @@ function Home() {
               <pre>{`localplace <target> [options]
 
   3000                     app on this computer
-  192.168.1.20:8080        app on another computer
-  "http://…/?pp=…"         another localplace (daisy chain)
+  192.168.1.20:8080        app on another computer (Pro)
+  "http://…/?pp=…"         another localplace (Pro)
 
   -listen 7777             port your phone connects to
   -fresh                   remember nothing, dies on Ctrl+C
@@ -223,8 +226,8 @@ function Home() {
         <section className="section wrap">
           <Reveal className="pro-cta">
             <div>
-              <h2>Need HTTPS on your phone?</h2>
-              <p>localplace Pro adds trusted HTTPS and Shield, which rotates secrets and blocks guessers. One-time price, offline license.</p>
+              <h2>More devices, more computers, HTTPS</h2>
+              <p>localplace Pro adds unlimited devices, other computers and daisy chaining, Shield, and trusted HTTPS on phones. $3/month.</p>
             </div>
             <a className="btn primary" href="/pro/">See Pro</a>
           </Reveal>

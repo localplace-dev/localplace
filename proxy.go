@@ -3,10 +3,7 @@ package main
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -20,21 +17,10 @@ const (
 	tokenParam = "pp"
 	// Reserved path prefix localplace answers itself instead of forwarding.
 	ctlPrefix = "/__localplace/"
-	pairPath  = ctlPrefix + "pair"
-
-	// Chains: the next localplace is paired once with its link secret
-	// (keyHeader on pairPath), then every request carries the device
-	// credential it handed back (deviceHeader).
-	keyHeader    = "X-Localplace-Key"
-	deviceHeader = "X-Localplace-Device"
-	renewHeader  = "X-Localplace-Renew"    // a rolled credential for a relay
-	unpairHeader = "X-Localplace-Unpaired" // the relay's credential is no longer valid
-
-	// Every localplace a request passes through adds its id here, so a chain
-	// that loops back on itself is stopped instead of running forever.
-	viaHeader = "X-Localplace-Via"
-	maxHops   = 8
 )
+
+// freeDeviceLimit is how many devices the free version pairs per share.
+const freeDeviceLimit = 1
 
 // Wrong secrets allowed per device per minute before it must wait. Secrets
 // have 120+ bits, so this is a courtesy against noise, not the real protection.
@@ -53,10 +39,6 @@ type handler struct {
 	id     string
 	cookie string
 	proxy  *httputil.ReverseProxy
-
-	chainMu    sync.Mutex
-	chainCred  string
-	pairClient *http.Client
 
 	seenMu sync.Mutex
 	seen   map[string]bool
@@ -77,9 +59,7 @@ func newHandler(cfg config) *handler {
 		seen:   map[string]bool{},
 		fails:  map[string]*failCount{},
 	}
-	if cfg.state != nil {
-		h.chainCred = cfg.state.chainCred()
-	}
+	h.hooks.maxDevices = freeDeviceLimit
 	t := cfg.target
 	hostHeader := t.hostport()
 	if t.local() {
@@ -90,7 +70,13 @@ func newHandler(cfg config) *handler {
 	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) { return t.dial(ctx) }
 
 	h.proxy = &httputil.ReverseProxy{
-		Transport: transport,
+		// Pro can wrap the transport (chaining) after the handler is built.
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if h.hooks.roundTrip != nil {
+				return h.hooks.roundTrip(transport, req)
+			}
+			return transport.RoundTrip(req)
+		}),
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.Out.URL.Scheme = t.scheme
 			r.Out.URL.Host = hostHeader
@@ -108,25 +94,13 @@ func newHandler(cfg config) *handler {
 				}
 			}
 			stripCookie(r.Out, h.cookie)
-			for _, k := range []string{keyHeader, deviceHeader, renewHeader, unpairHeader} {
-				r.Out.Header.Del(k)
+			if h.hooks.rewrite != nil {
+				h.hooks.rewrite(r)
 			}
-			via := r.In.Header.Get(viaHeader)
-			if via != "" {
-				via += ","
-			}
-			r.Out.Header.Set(viaHeader, via+h.id)
 		},
 		ModifyResponse: func(resp *http.Response) error {
-			if t.chained() {
-				if renewed := resp.Header.Get(renewHeader); renewed != "" {
-					h.setChainCred(renewed)
-				}
-				if resp.Header.Get(unpairHeader) != "" {
-					h.setChainCred("") // pair again on the next request
-				}
-				resp.Header.Del(renewHeader)
-				resp.Header.Del(unpairHeader)
+			if h.hooks.modifyResponse != nil {
+				h.hooks.modifyResponse(resp)
 			}
 			// A redirect to the app's own address would send the phone to
 			// itself or somewhere it can't reach: make it relative.
@@ -140,30 +114,17 @@ func newHandler(cfg config) *handler {
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			var pe *pairError
-			switch {
-			case errors.As(err, &pe):
-				page(w, http.StatusBadGateway, "Chain link expired", pe.Error())
-			case t.local():
+			if h.hooks.proxyError != nil && h.hooks.proxyError(w, r, err) {
+				return
+			}
+			if t.local() {
 				page(w, http.StatusBadGateway, "Your app isn't running",
 					fmt.Sprintf("Nothing answered on localhost:%d on the computer. Start your app there, then refresh this page.", t.port))
-			default:
-				page(w, http.StatusBadGateway, "Can't reach the next computer",
-					fmt.Sprintf("localplace couldn't reach %s. Check that it's switched on, on the same network, and that the app (or localplace) is running there.", t))
+				return
 			}
+			page(w, http.StatusBadGateway, "Can't reach the next computer",
+				fmt.Sprintf("localplace couldn't reach %s. Check that it's switched on, on the same network, and that the app (or localplace) is running there.", t))
 		},
-	}
-	// Pair with the next localplace just before a request goes out.
-	if t.chained() {
-		h.pairClient = &http.Client{Transport: transport, Timeout: 10 * time.Second}
-		base := transport
-		h.proxy.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
-			if err := h.ensureChainCred(req.Context(), req.Header.Get(viaHeader)); err != nil {
-				return nil, err
-			}
-			req.Header.Set(deviceHeader, h.currentChainCred())
-			return base.RoundTrip(req)
-		})
 	}
 	return h
 }
@@ -178,20 +139,6 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusForbidden, "Blocked", "localplace only accepts devices on your local network.")
 		return
 	}
-	if via := r.Header.Get(viaHeader); via != "" {
-		hops := strings.Split(via, ",")
-		for _, id := range hops {
-			if id == h.id {
-				page(w, http.StatusLoopDetected, "The chain loops back on itself",
-					"These localplaces forward to each other in a circle. Point the last one at the app instead.")
-				return
-			}
-		}
-		if len(hops) >= maxHops {
-			page(w, http.StatusLoopDetected, "Chain too long", fmt.Sprintf("More than %d localplaces in a row.", maxHops))
-			return
-		}
-	}
 	if h.hooks.before != nil && h.hooks.before(w, r) {
 		return
 	}
@@ -199,29 +146,6 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	st := h.cfg.state
 	if st == nil {
 		h.announce(ip, deviceName(r.UserAgent()))
-		h.proxy.ServeHTTP(w, r)
-		return
-	}
-
-	// Another localplace pairing with this one.
-	if r.URL.Path == pairPath {
-		h.pairRelay(w, r, ip)
-		return
-	}
-
-	// Another localplace forwarding a request.
-	if cred := r.Header.Get(deviceHeader); cred != "" {
-		d, renewed := st.check(cred, ip.String(), h.hooks.rollEvery)
-		if d == nil {
-			h.fail(ip)
-			w.Header().Set(unpairHeader, "1")
-			page(w, http.StatusUnauthorized, "This chain link was removed",
-				"The computer this goes through was forgotten here. Restart localplace on it with this computer's current link.")
-			return
-		}
-		if renewed != "" {
-			w.Header().Set(renewHeader, renewed)
-		}
 		h.proxy.ServeHTTP(w, r)
 		return
 	}
@@ -246,6 +170,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			page(w, http.StatusUnauthorized, "That link is out of date", "Scan the QR code currently shown on your computer.")
+			return
+		}
+		if h.hooks.maxDevices > 0 && st.deviceCount() >= h.hooks.maxDevices {
+			fmt.Printf("  %s  refused another device from %s: the free version pairs one phone\n", time.Now().Format("15:04:05"), ip)
+			page(w, http.StatusForbidden, "This computer already has a paired phone",
+				"The free version of localplace pairs one phone per app. On the computer, run <b>localplace forget all</b> to unpair the other phone, then scan again. For more devices, get localplace Pro at localplace.dev/pro")
 			return
 		}
 		if h.hooks.allowPair != nil {
@@ -283,81 +213,6 @@ func (h *handler) setCookie(w http.ResponseWriter, cred string) {
 		MaxAge:   400 * 24 * 3600, // browsers' maximum: survive restarts
 		HttpOnly: true, Secure: h.hooks.secureCookie, SameSite: http.SameSiteLaxMode,
 	})
-}
-
-func (h *handler) pairRelay(w http.ResponseWriter, r *http.Request, ip net.IP) {
-	if !equal(r.Header.Get(keyHeader), h.cfg.state.pairingSecret()) {
-		h.fail(ip)
-		page(w, http.StatusUnauthorized, "Wrong chain link",
-			"The localplace before this one has an old link. Restart it with the link this computer shows now.")
-		return
-	}
-	if h.hooks.allowPair != nil {
-		if ok, why := h.hooks.allowPair(ip); !ok {
-			page(w, http.StatusForbidden, "New devices are paused", why)
-			return
-		}
-	}
-	d, cred := h.cfg.state.addDevice("localplace relay", ip.String(), true)
-	h.paired(d)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"credential": cred})
-}
-
-// ---------------------------------------------------------------- chain client
-
-type pairError struct{ msg string }
-
-func (e *pairError) Error() string { return e.msg }
-
-func (h *handler) currentChainCred() string {
-	h.chainMu.Lock()
-	defer h.chainMu.Unlock()
-	return h.chainCred
-}
-
-func (h *handler) setChainCred(c string) {
-	h.chainMu.Lock()
-	h.chainCred = c
-	h.chainMu.Unlock()
-	if h.cfg.state != nil {
-		h.cfg.state.setChainCred(c)
-	}
-}
-
-// ensureChainCred pairs with the next localplace once, using its link.
-func (h *handler) ensureChainCred(ctx context.Context, via string) error {
-	h.chainMu.Lock()
-	defer h.chainMu.Unlock()
-	if h.chainCred != "" {
-		return nil
-	}
-	t := h.cfg.target
-	req, _ := http.NewRequestWithContext(ctx, "GET", t.scheme+"://"+t.hostport()+pairPath, nil)
-	req.Header.Set(keyHeader, t.key)
-	if via != "" {
-		req.Header.Set(viaHeader, via)
-	} else {
-		req.Header.Set(viaHeader, h.id)
-	}
-	resp, err := h.pairClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		io.Copy(io.Discard, resp.Body)
-		return &pairError{"The next localplace refused this computer's link. It was probably restarted with a new one, or set to refuse new devices. Copy its current link and restart localplace here with it."}
-	}
-	var out struct{ Credential string }
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || out.Credential == "" {
-		return &pairError{"The next computer answered, but not like a localplace. Check the link."}
-	}
-	h.chainCred = out.Credential
-	if h.cfg.state != nil {
-		h.cfg.state.setChainCred(out.Credential)
-	}
-	return nil
 }
 
 // ---------------------------------------------------------------- bookkeeping
