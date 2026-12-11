@@ -31,6 +31,7 @@ pocketport does all of that for you, on your own network:
 
 - **No changes to your app.** Keep it on `localhost`, and pocketport forwards to it. It also works when the app only listens on IPv6 `::1`, which Node 17+ does on many systems.
 - **Works with dev servers.** Vite, Next.js, Create React App, Django, Rails, Flask and others, including hot reload over WebSockets. Requests look like they come from `localhost`, so host checks don't block your phone.
+- **Remembers your phone.** Pair once; next time it reconnects without scanning, on the same address, so bookmarks keep working. `pocketport devices` lists paired devices and `pocketport forget <id>` unpairs one.
 - **Private by default.** See [Security](#security).
 - **One small file.** No installer, no runtime, no dependencies.
 
@@ -67,9 +68,14 @@ Targets:
   "http://192.168.1.20:7777/?pp=..."    another pocketport (daisy chain)
 
   -listen 7777            port your phone connects to (picks a free one if taken)
-  -no-auth                skip the secret link (anyone on the Wi-Fi can open it)
+  -fresh                  remember nothing: new link, nothing saved, dies on Ctrl+C
+  -no-auth                skip pairing (anyone on the Wi-Fi can open it)
   -allow-any-network      accept devices outside private network ranges
   -version                print version
+
+Commands:
+  pocketport devices            list paired devices
+  pocketport forget <id|all>    unpair one device, or everything
 ```
 
 ## Daisy chaining (any mix of Windows, Mac, Linux)
@@ -103,14 +109,16 @@ Run that on the next computer and scan *its* QR code with your phone. Each compu
 - You want each computer in the path to stay locked and to see who connects through it.
 
 **Built-in safety for chains:**
-- The next pocketport's secret travels in a header, never in your app's URLs, and is removed before the request reaches your app.
+- Each hop pairs with the next one once, like a phone does, and is listed as a "pocketport relay" device there. Its credential travels in a header that is removed before the request reaches your app. If the next computer forgets it, it pairs again automatically while its link is still valid.
 - If pocketports are pointed at each other in a circle, the loop is detected and stopped with a clear message. Chains are capped at 8 hops.
 - Each hop shows who connected, for example `connected: 192.168.1.30 (another pocketport, relaying for iPhone)`.
 
 ## Security
 
-- **Secret link.** Each run creates a new random key (120 bits). A device without it gets a "scan the QR code" page and never reaches your app. When the phone opens the link, the key is swapped for a cookie and removed from the address bar.
-- **The link dies with the program.** Press Ctrl+C and the old link stops working forever.
+- **Pairing, not passwords.** The QR link holds a random secret (120 bits). A device without it gets a "scan the QR code" page and never reaches your app. When a phone opens the link, it gets **its own** credential in a cookie, and the secret is removed from the address bar.
+- **Each device can be removed on its own.** `pocketport forget <id>` cuts off one phone without affecting the others. `pocketport forget all` resets everything and makes a new link.
+- **Want nothing remembered?** `pocketport 3000 -fresh` saves nothing, and the link dies when you press Ctrl+C.
+- **Saved safely.** Settings live in your user config folder, readable only by you. Device credentials are stored hashed, never in plain text.
 - **Local network only.** Devices outside private network ranges (192.168.x, 10.x, 172.16–31.x and the like) are refused, even if your router forwards the port.
 - **You see who connects.** Each new device is printed in the terminal.
 - **Your app's own cookies and logins are untouched.** pocketport removes its cookie before forwarding requests, so your app never sees it.
@@ -118,7 +126,7 @@ Run that on the next computer and scan *its* QR code with your phone. Each compu
 **Limits to know about:**
 
 - The connection between your phone and computer is plain HTTP, as it would be for `localhost`. Someone who controls your Wi-Fi could read it. Use it on networks you trust, such as your home Wi-Fi or your phone's hotspot. Don't use it on coffee-shop Wi-Fi with anything sensitive.
-- Anyone you send the link to can open your app until you stop pocketport.
+- Anyone you send the link to can pair while that link is current. Run `pocketport forget all` to make a new one.
 
 ## Troubleshooting
 

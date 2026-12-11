@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -15,31 +18,45 @@ import (
 
 const (
 	tokenParam = "pp"
-	// A pocketport forwarding to another pocketport proves itself with this
-	// header instead of a cookie.
-	keyHeader = "X-Pocketport-Key"
+	// Reserved path prefix pocketport answers itself instead of forwarding.
+	ctlPrefix = "/__pocketport/"
+	pairPath  = ctlPrefix + "pair"
+
+	// Chains: the next pocketport is paired once with its link secret
+	// (keyHeader on pairPath), then every request carries the device
+	// credential it handed back (deviceHeader).
+	keyHeader    = "X-Pocketport-Key"
+	deviceHeader = "X-Pocketport-Device"
+	renewHeader  = "X-Pocketport-Renew"    // a rolled credential for a relay
+	unpairHeader = "X-Pocketport-Unpaired" // the relay's credential is no longer valid
+
 	// Every pocketport a request passes through adds its id here, so a chain
 	// that loops back on itself is stopped instead of running forever.
 	viaHeader = "X-Pocketport-Via"
 	maxHops   = 8
 )
 
-// Wrong links allowed per device per minute before it must wait. The secret
-// has 120 bits, so this is a courtesy against noise, not the real protection.
+// Wrong secrets allowed per device per minute before it must wait. Secrets
+// have 120+ bits, so this is a courtesy against noise, not the real protection.
 const maxFails = 10
 
 type config struct {
 	target     target
-	token      string // "" disables the secret link
+	state      *state // nil disables pairing (--no-auth)
 	lanOnly    bool
 	listenPort int // names the cookie; browsers share cookies across ports
 }
 
 type handler struct {
 	cfg    config
+	hooks  handlerHooks
 	id     string
 	cookie string
 	proxy  *httputil.ReverseProxy
+
+	chainMu    sync.Mutex
+	chainCred  string
+	pairClient *http.Client
 
 	seenMu sync.Mutex
 	seen   map[string]bool
@@ -60,6 +77,9 @@ func newHandler(cfg config) *handler {
 		seen:   map[string]bool{},
 		fails:  map[string]*failCount{},
 	}
+	if cfg.state != nil {
+		h.chainCred = cfg.state.chainCred()
+	}
 	t := cfg.target
 	hostHeader := t.hostport()
 	if t.local() {
@@ -68,7 +88,6 @@ func newHandler(cfg config) *handler {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) { return t.dial(ctx) }
-	transport.DialTLSContext = nil
 
 	h.proxy = &httputil.ReverseProxy{
 		Transport: transport,
@@ -89,9 +108,8 @@ func newHandler(cfg config) *handler {
 				}
 			}
 			stripCookie(r.Out, h.cookie)
-			r.Out.Header.Del(keyHeader)
-			if t.chained() {
-				r.Out.Header.Set(keyHeader, t.key)
+			for _, k := range []string{keyHeader, deviceHeader, renewHeader, unpairHeader} {
+				r.Out.Header.Del(k)
 			}
 			via := r.In.Header.Get(viaHeader)
 			if via != "" {
@@ -100,6 +118,16 @@ func newHandler(cfg config) *handler {
 			r.Out.Header.Set(viaHeader, via+h.id)
 		},
 		ModifyResponse: func(resp *http.Response) error {
+			if t.chained() {
+				if renewed := resp.Header.Get(renewHeader); renewed != "" {
+					h.setChainCred(renewed)
+				}
+				if resp.Header.Get(unpairHeader) != "" {
+					h.setChainCred("") // pair again on the next request
+				}
+				resp.Header.Del(renewHeader)
+				resp.Header.Del(unpairHeader)
+			}
 			// A redirect to the app's own address would send the phone to
 			// itself or somewhere it can't reach: make it relative.
 			if loc := resp.Header.Get("Location"); loc != "" {
@@ -112,17 +140,37 @@ func newHandler(cfg config) *handler {
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			if t.local() {
+			var pe *pairError
+			switch {
+			case errors.As(err, &pe):
+				page(w, http.StatusBadGateway, "Chain link expired", pe.Error())
+			case t.local():
 				page(w, http.StatusBadGateway, "Your app isn't running",
 					fmt.Sprintf("Nothing answered on localhost:%d on the computer. Start your app there, then refresh this page.", t.port))
-				return
+			default:
+				page(w, http.StatusBadGateway, "Can't reach the next computer",
+					fmt.Sprintf("pocketport couldn't reach %s. Check that it's switched on, on the same network, and that the app (or pocketport) is running there.", t))
 			}
-			page(w, http.StatusBadGateway, "Can't reach the next computer",
-				fmt.Sprintf("pocketport couldn't reach %s. Check that it's switched on, on the same network, and that the app (or pocketport) is running there.", t))
 		},
+	}
+	// Pair with the next pocketport just before a request goes out.
+	if t.chained() {
+		h.pairClient = &http.Client{Transport: transport, Timeout: 10 * time.Second}
+		base := transport
+		h.proxy.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if err := h.ensureChainCred(req.Context(), req.Header.Get(viaHeader)); err != nil {
+				return nil, err
+			}
+			req.Header.Set(deviceHeader, h.currentChainCred())
+			return base.RoundTrip(req)
+		})
 	}
 	return h
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ip := remoteIP(r)
@@ -144,30 +192,55 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if h.hooks.before != nil && h.hooks.before(w, r) {
+		return
+	}
 
-	if h.cfg.token == "" {
-		h.announce(ip, r, false)
+	st := h.cfg.state
+	if st == nil {
+		h.announce(ip, deviceName(r.UserAgent()))
 		h.proxy.ServeHTTP(w, r)
 		return
 	}
 
-	// Another pocketport in a chain, holding this one's secret.
-	if k := r.Header.Get(keyHeader); k != "" {
-		if equal(k, h.cfg.token) {
-			h.announce(ip, r, true)
-			h.proxy.ServeHTTP(w, r)
-			return
-		}
-		h.fail(ip)
-		page(w, http.StatusUnauthorized, "Wrong chain link",
-			"The pocketport before this one has an old link. Restart it with the link this computer shows now.")
+	// Another pocketport pairing with this one.
+	if r.URL.Path == pairPath {
+		h.pairRelay(w, r, ip)
 		return
 	}
 
-	// First visit: the secret link carries ?pp=TOKEN. Swap it for a cookie and
-	// redirect so the token doesn't stay in the address bar or reach the app.
+	// Another pocketport forwarding a request.
+	if cred := r.Header.Get(deviceHeader); cred != "" {
+		d, renewed := st.check(cred, ip.String(), h.hooks.rollEvery)
+		if d == nil {
+			h.fail(ip)
+			w.Header().Set(unpairHeader, "1")
+			page(w, http.StatusUnauthorized, "This chain link was removed",
+				"The computer this goes through was forgotten here. Restart pocketport on it with this computer's current link.")
+			return
+		}
+		if renewed != "" {
+			w.Header().Set(renewHeader, renewed)
+		}
+		h.proxy.ServeHTTP(w, r)
+		return
+	}
+
+	// First visit: the QR link carries ?pp=SECRET. Swap it for this device's
+	// own credential in a cookie, and redirect so the secret doesn't stay in
+	// the address bar or reach the app.
 	if q := r.URL.Query(); q.Has(tokenParam) {
-		if !equal(q.Get(tokenParam), h.cfg.token) {
+		if !equal(q.Get(tokenParam), st.pairingSecret()) {
+			// Already paired? Then an old link (a bookmark) is harmless.
+			if c, err := r.Cookie(h.cookie); err == nil {
+				if d, _ := st.check(c.Value, ip.String(), 0); d != nil {
+					q.Del(tokenParam)
+					u := *r.URL
+					u.RawQuery = q.Encode()
+					http.Redirect(w, r, u.RequestURI(), http.StatusFound)
+					return
+				}
+			}
 			if h.fail(ip) {
 				page(w, http.StatusTooManyRequests, "Too many tries", "Wait a minute, then scan the QR code shown on your computer.")
 				return
@@ -175,46 +248,147 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			page(w, http.StatusUnauthorized, "That link is out of date", "Scan the QR code currently shown on your computer.")
 			return
 		}
-		http.SetCookie(w, &http.Cookie{
-			Name: h.cookie, Value: h.cfg.token, Path: "/",
-			HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		})
+		if h.hooks.allowPair != nil {
+			if ok, why := h.hooks.allowPair(ip); !ok {
+				page(w, http.StatusForbidden, "New devices are paused", why)
+				return
+			}
+		}
+		d, cred := st.addDevice(deviceName(r.UserAgent()), ip.String(), false)
+		h.setCookie(w, cred)
+		h.paired(d)
 		q.Del(tokenParam)
 		u := *r.URL
 		u.RawQuery = q.Encode()
-		h.announce(ip, r, false)
 		http.Redirect(w, r, u.RequestURI(), http.StatusFound)
 		return
 	}
 
-	if c, err := r.Cookie(h.cookie); err == nil && equal(c.Value, h.cfg.token) {
-		h.proxy.ServeHTTP(w, r)
-		return
+	if c, err := r.Cookie(h.cookie); err == nil {
+		if d, renewed := st.check(c.Value, ip.String(), h.hooks.rollEvery); d != nil {
+			if renewed != "" {
+				h.setCookie(w, renewed)
+			}
+			h.proxy.ServeHTTP(w, r)
+			return
+		}
 	}
 	page(w, http.StatusUnauthorized, "Scan the QR code",
 		"This page is private. Open it by scanning the QR code shown on the computer running pocketport.")
 }
 
-func (h *handler) announce(ip net.IP, r *http.Request, relay bool) {
-	key := ip.String()
-	if relay {
-		key += " relay"
+func (h *handler) setCookie(w http.ResponseWriter, cred string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: h.cookie, Value: cred, Path: "/",
+		MaxAge:   400 * 24 * 3600, // browsers' maximum: survive restarts
+		HttpOnly: true, Secure: h.hooks.secureCookie, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (h *handler) pairRelay(w http.ResponseWriter, r *http.Request, ip net.IP) {
+	if !equal(r.Header.Get(keyHeader), h.cfg.state.pairingSecret()) {
+		h.fail(ip)
+		page(w, http.StatusUnauthorized, "Wrong chain link",
+			"The pocketport before this one has an old link. Restart it with the link this computer shows now.")
+		return
 	}
+	if h.hooks.allowPair != nil {
+		if ok, why := h.hooks.allowPair(ip); !ok {
+			page(w, http.StatusForbidden, "New devices are paused", why)
+			return
+		}
+	}
+	d, cred := h.cfg.state.addDevice("pocketport relay", ip.String(), true)
+	h.paired(d)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"credential": cred})
+}
+
+// ---------------------------------------------------------------- chain client
+
+type pairError struct{ msg string }
+
+func (e *pairError) Error() string { return e.msg }
+
+func (h *handler) currentChainCred() string {
+	h.chainMu.Lock()
+	defer h.chainMu.Unlock()
+	return h.chainCred
+}
+
+func (h *handler) setChainCred(c string) {
+	h.chainMu.Lock()
+	h.chainCred = c
+	h.chainMu.Unlock()
+	if h.cfg.state != nil {
+		h.cfg.state.setChainCred(c)
+	}
+}
+
+// ensureChainCred pairs with the next pocketport once, using its link.
+func (h *handler) ensureChainCred(ctx context.Context, via string) error {
+	h.chainMu.Lock()
+	defer h.chainMu.Unlock()
+	if h.chainCred != "" {
+		return nil
+	}
+	t := h.cfg.target
+	req, _ := http.NewRequestWithContext(ctx, "GET", t.scheme+"://"+t.hostport()+pairPath, nil)
+	req.Header.Set(keyHeader, t.key)
+	if via != "" {
+		req.Header.Set(viaHeader, via)
+	} else {
+		req.Header.Set(viaHeader, h.id)
+	}
+	resp, err := h.pairClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		io.Copy(io.Discard, resp.Body)
+		return &pairError{"The next pocketport refused this computer's link. It was probably restarted with a new one, or set to refuse new devices. Copy its current link and restart pocketport here with it."}
+	}
+	var out struct{ Credential string }
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || out.Credential == "" {
+		return &pairError{"The next computer answered, but not like a pocketport. Check the link."}
+	}
+	h.chainCred = out.Credential
+	if h.cfg.state != nil {
+		h.cfg.state.setChainCred(out.Credential)
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- bookkeeping
+
+func (h *handler) paired(d *device) {
+	what := d.Name
+	if d.Relay {
+		what = "another pocketport, relaying through here"
+	}
+	fmt.Printf("  %s  paired: %s (%s)  id %s\n", time.Now().Format("15:04:05"), d.IP, what, d.ID)
+	if h.hooks.onPaired != nil {
+		h.hooks.onPaired(d)
+	}
+}
+
+func (h *handler) announce(ip net.IP, what string) {
+	key := ip.String()
 	h.seenMu.Lock()
 	defer h.seenMu.Unlock()
 	if h.seen[key] {
 		return
 	}
 	h.seen[key] = true
-	what := deviceName(r.UserAgent())
-	if relay {
-		what = "another pocketport, relaying for " + what
-	}
 	fmt.Printf("  %s  connected: %s (%s)\n", time.Now().Format("15:04:05"), ip, what)
 }
 
 // fail records a wrong secret and reports whether the device is over the limit.
 func (h *handler) fail(ip net.IP) bool {
+	if h.hooks.onRejected != nil {
+		h.hooks.onRejected(ip)
+	}
 	h.failMu.Lock()
 	defer h.failMu.Unlock()
 	f := h.fails[ip.String()]
@@ -224,7 +398,7 @@ func (h *handler) fail(ip net.IP) bool {
 	}
 	f.n++
 	if f.n == 1 || f.n == maxFails {
-		fmt.Printf("  %s  rejected a wrong link from %s\n", time.Now().Format("15:04:05"), ip)
+		fmt.Printf("  %s  rejected a wrong secret from %s\n", time.Now().Format("15:04:05"), ip)
 	}
 	return f.n > maxFails
 }

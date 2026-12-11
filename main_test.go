@@ -27,9 +27,17 @@ func startPocketport(t *testing.T, port int, token string) *httptest.Server {
 
 func startPocketportTo(t *testing.T, tg target, token string) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(newHandler(config{target: tg, token: token, lanOnly: true, listenPort: 7777}))
+	srv := httptest.NewServer(newHandler(config{target: tg, state: memState(token), lanOnly: true, listenPort: 7777}))
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+// memState is an unsaved state with a known pairing secret ("" = no auth).
+func memState(secret string) *state {
+	if secret == "" {
+		return nil
+	}
+	return &state{Pairing: secret}
 }
 
 func noRedirects() *http.Client {
@@ -250,7 +258,7 @@ func TestChainWithWrongKeyRejected(t *testing.T) {
 	a := startPocketportTo(t, tg, "")
 	resp, _ := http.Get(a.URL + "/")
 	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != 401 || strings.Contains(string(body), "secret stuff") {
+	if resp.StatusCode != 502 || !strings.Contains(string(body), "Chain link expired") || strings.Contains(string(body), "secret stuff") {
 		t.Fatalf("got %d %q", resp.StatusCode, body)
 	}
 }

@@ -27,15 +27,23 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 {
+		if cmd, ok := subcommands[os.Args[1]]; ok {
+			cmd(os.Args[2:])
+			return
+		}
+	}
+
 	listenPort := flag.Int("listen", 7777, "port your phone connects to (falls back to a free port if taken)")
+	fresh := flag.Bool("fresh", false, "don't remember anything: new link, nothing saved")
 	allowAny := flag.Bool("allow-any-network", false, "accept devices outside private network ranges (not recommended)")
-	noAuth := flag.Bool("no-auth", false, "disable the secret link (anyone on your network can open it)")
+	noAuth := flag.Bool("no-auth", false, "disable pairing (anyone on your network can open it)")
 	showVersion := flag.Bool("version", false, "print version")
 	flag.Usage = usage
 	flag.CommandLine.Parse(flagsFirst(os.Args[1:]))
 
 	if *showVersion {
-		fmt.Println("pocketport", version)
+		fmt.Printf("pocketport %s (%s)\n", version, edition)
 		return
 	}
 	arg := flag.Arg(0)
@@ -59,21 +67,47 @@ func main() {
 		fatal("%v", err)
 	}
 
-	ln, err := listen(*listenPort, t)
+	var st *state
+	if !*noAuth {
+		st = loadState(t, *fresh)
+	}
+	// Reuse last time's port so bookmarks keep working, unless -listen was given.
+	want := *listenPort
+	explicit := false
+	flag.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "listen" })
+	if st != nil && st.Port != 0 && !explicit {
+		want = st.Port
+	}
+	ln, err := listen(want, t)
 	if err != nil {
 		fatal("could not open a port for your phone: %v", err)
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
-
-	token := ""
-	if !*noAuth {
-		token = newToken()
+	if st != nil {
+		st.Port = port
+		st.save()
 	}
 
-	h := newHandler(config{target: t, token: token, lanOnly: !*allowAny, listenPort: port})
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: 15 * time.Second}
+	a := &app{
+		target: t, state: st, port: port, ips: lanAddrs(),
+		h: newHandler(config{target: t, state: st, lanOnly: !*allowAny, listenPort: port}),
+	}
+	a.link = func(ip string) string {
+		u := fmt.Sprintf("http://%s:%d/", ip, port)
+		if st != nil {
+			u += "?" + tokenParam + "=" + st.pairingSecret()
+		}
+		return u
+	}
+	for _, setup := range proSetup {
+		setup(a)
+	}
+	if a.wrapListener != nil {
+		ln = a.wrapListener(ln)
+	}
+	srv := &http.Server{Handler: a.h, ReadHeaderTimeout: 15 * time.Second}
 
-	printBanner(t, port, token)
+	a.printBanner()
 	if !t.up() {
 		if t.local() {
 			warn("Nothing is answering on localhost:%d yet. Start your app; pocketport will pick it up.", t.port)
@@ -86,7 +120,14 @@ func main() {
 	defer stop()
 	go func() {
 		<-ctx.Done()
-		fmt.Println("\nStopped. The link no longer works.")
+		if st != nil {
+			st.save()
+		}
+		if st != nil && st.path != "" {
+			fmt.Println("\nStopped. Paired devices reconnect next time; \"pocketport forget all\" unpairs them.")
+		} else {
+			fmt.Println("\nStopped. The link no longer works.")
+		}
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		srv.Shutdown(shutdownCtx)
@@ -142,7 +183,12 @@ Targets:
   192.168.1.20:8080                     app on another computer
   "http://192.168.1.20:7777/?pp=..."    another pocketport (daisy chain)
 
-Then scan the QR code with your phone.
+Then scan the QR code with your phone. Paired devices are remembered, so
+next time they reconnect without scanning.
+
+Commands:
+  pocketport devices          list paired devices
+  pocketport forget <id|all>  unpair a device, or everything
 
 Options:
 `)
@@ -214,9 +260,14 @@ func lanAddrs() []string {
 	return ips
 }
 
-func printBanner(t target, port int, token string) {
-	ips := lanAddrs()
-	fmt.Printf("\n  pocketport %s — sharing %s with your local network\n", version, t)
+func (a *app) printBanner() {
+	t, st := a.target, a.state
+	ips := a.ips
+	ed := ""
+	if edition != "free" {
+		ed = " " + edition
+	}
+	fmt.Printf("\n  pocketport%s %s — sharing %s with your local network\n", ed, version, t)
 	if t.chained() {
 		fmt.Println("  (daisy chain: your phone → this computer → that pocketport → its app)")
 	} else if !t.local() {
@@ -227,34 +278,47 @@ func printBanner(t target, port int, token string) {
 		warn("This computer doesn't seem to be on a Wi-Fi or wired network. Connect it (a phone hotspot works), then run again.")
 		ips = []string{"127.0.0.1"}
 	}
-	link := func(ip string) string {
-		u := fmt.Sprintf("http://%s:%d/", ip, port)
-		if token != "" {
-			u += "?" + tokenParam + "=" + token
-		}
-		return u
-	}
-	printQR(link(ips[0]))
-	fmt.Printf("\n  Scan with your phone camera, or open:\n    %s\n", link(ips[0]))
-	if len(ips) > 1 {
-		fmt.Println("\n  If that doesn't load, try:")
-		for _, ip := range ips[1:] {
-			fmt.Printf("    %s\n", link(ip))
-		}
-	}
+	a.printLink(ips)
 	fmt.Println("\n  Your phone must be on the same network as this computer.")
-	if token != "" {
-		fmt.Println("  The link is secret and stops working when you press Ctrl+C.")
-		fmt.Println("  To chain another computer through this one, run there:")
-		fmt.Printf("    pocketport \"%s\"\n", link(ips[0]))
-	} else {
+	switch {
+	case st == nil:
 		warn("--no-auth is on: anyone on this network can open your app.")
+	case st.path == "":
+		fmt.Println("  --fresh: nothing is saved; the link stops working when you press Ctrl+C.")
+	default:
+		if n := st.deviceCount(); n > 0 {
+			fmt.Printf("  %d paired device(s) can reconnect without scanning.\n", n)
+		}
+	}
+	if st != nil {
+		fmt.Println("  To chain another computer through this one, run there:")
+		fmt.Printf("    pocketport \"%s\"\n", plainLink(ips[0], a.port, st.pairingSecret()))
+	}
+	for _, l := range a.bannerExtras {
+		fmt.Println("  " + l)
 	}
 	if runtime.GOOS == "windows" {
 		fmt.Println("  Windows: if a firewall prompt appears, allow \"Private networks\".")
 	}
 	fmt.Println("\n  Waiting for devices... (Ctrl+C to stop)")
 	fmt.Println()
+}
+
+// printLink prints the QR code and links. Pro calls it again after
+// replacing the link.
+func (a *app) printLink(ips []string) {
+	printQR(a.link(ips[0]))
+	fmt.Printf("\n  Scan with your phone camera, or open:\n    %s\n", a.link(ips[0]))
+	if len(ips) > 1 {
+		fmt.Println("\n  If that doesn't load, try:")
+		for _, ip := range ips[1:] {
+			fmt.Printf("    %s\n", a.link(ip))
+		}
+	}
+}
+
+func plainLink(ip string, port int, secret string) string {
+	return fmt.Sprintf("http://%s:%d/?%s=%s", ip, port, tokenParam, secret)
 }
 
 func warn(format string, a ...any) {
