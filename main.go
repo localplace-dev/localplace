@@ -9,22 +9,28 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base32"
-	"errors"
 	"flag"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"runtime"
 	"sort"
 	"strings"
-	"time"
 )
 
 var version = "dev"
 
 func main() {
+	// Finder on older macOS adds -psn_... when it opens an app; it isn't ours.
+	args := os.Args[:1]
+	for _, a := range os.Args[1:] {
+		if !strings.HasPrefix(a, "-psn_") {
+			args = append(args, a)
+		}
+	}
+	os.Args = args
+
 	if len(os.Args) > 1 {
 		if cmd, ok := subcommands[os.Args[1]]; ok {
 			cmd(os.Args[2:])
@@ -44,65 +50,28 @@ func main() {
 		fmt.Printf("localplace %s (%s)\n", version, edition)
 		return
 	}
-	arg := flag.Arg(0)
 	switch {
 	case flag.NArg() > 1:
 		usage()
 		os.Exit(2)
-	case flag.NArg() == 0 && isTerminal():
-		// Double-clicked, or run with no arguments: just ask.
-		fmt.Println("Which port is your app on? (e.g. 3000)")
-		arg = ask("> ")
 	case flag.NArg() == 0:
-		usage()
-		os.Exit(2)
+		// Double-clicked, or run with nothing after it: the command center.
+		runCommandCenter()
+		return
 	}
-	t, err := parseTarget(arg)
+	t, err := parseTarget(flag.Arg(0))
 	if err != nil {
 		fatal("%v", err)
 	}
-
-	var st *state
-	if !*noAuth {
-		st = loadState(t, *fresh)
-	}
-	// Reuse last time's port so bookmarks keep working, unless -listen was given.
-	want := *listenPort
-	explicit := false
-	flag.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "listen" })
-	if st != nil && st.Port != 0 && !explicit {
-		want = st.Port
-	}
-	ln, err := listen(want, t)
+	o := shareOptions{listenPort: *listenPort, fresh: *fresh, noAuth: *noAuth, allowAny: *allowAny}
+	flag.Visit(func(f *flag.Flag) { o.explicitPort = o.explicitPort || f.Name == "listen" })
+	s, err := startShare(t, o)
 	if err != nil {
-		fatal("could not open a port for your phone: %v", err)
+		fatal("%v", err)
 	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	if st != nil {
-		st.Port = port
-		st.save()
-	}
+	st := s.a.state
 
-	a := &app{
-		target: t, state: st, port: port, ips: lanAddrs(),
-		h: newHandler(config{target: t, state: st, lanOnly: !*allowAny, listenPort: port}),
-	}
-	a.link = func(ip string) string {
-		u := fmt.Sprintf("http://%s:%d/", ip, port)
-		if st != nil {
-			u += "?" + tokenParam + "=" + st.pairingSecret()
-		}
-		return u
-	}
-	for _, setup := range proSetup {
-		setup(a)
-	}
-	if a.wrapListener != nil {
-		ln = a.wrapListener(ln)
-	}
-	srv := &http.Server{Handler: a.h, ReadHeaderTimeout: 15 * time.Second}
-
-	a.printBanner()
+	s.a.printBanner()
 	if !t.up() {
 		if t.local() {
 			warn("Nothing is answering on localhost:%d yet. Start your app; localplace will pick it up.", t.port)
@@ -113,22 +82,18 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	go func() {
-		<-ctx.Done()
-		if st != nil {
-			st.save()
-		}
+	select {
+	case <-ctx.Done():
+		s.Stop()
 		if st != nil && st.path != "" {
 			fmt.Println("\nStopped. Paired devices reconnect next time; \"localplace forget all\" unpairs them.")
 		} else {
 			fmt.Println("\nStopped. The link no longer works.")
 		}
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		srv.Shutdown(shutdownCtx)
-	}()
-	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		fatal("%v", err)
+	case <-s.done:
+		if s.err != nil {
+			fatal("%v", s.err)
+		}
 	}
 }
 
@@ -182,6 +147,7 @@ func usage() {
 	fmt.Fprint(os.Stderr, `localplace — open a localhost app on your phone.
 
 Usage:
+  localplace                  open the command center (menu bar / tray app)
   localplace <target> [options]
 
 Target:

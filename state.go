@@ -220,6 +220,20 @@ func (s *state) setExtra(k, v string) {
 	}
 }
 
+// devices returns a copy of the paired phones and computers, most recent first.
+func (s *state) devices() []device {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []device{}
+	for _, d := range s.Devices {
+		if !d.Relay {
+			out = append(out, *d)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].LastSeen.After(out[j].LastSeen) })
+	return out
+}
+
 // deviceCount counts paired phones and computers (not localplace relays).
 func (s *state) deviceCount() int {
 	s.mu.Lock()

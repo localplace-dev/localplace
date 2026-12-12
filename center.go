@@ -1,0 +1,512 @@
+package main
+
+import (
+	"context"
+	"crypto/subtle"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"rsc.io/qr"
+)
+
+// The command center: what opens when localplace is double-clicked. A small
+// control page, served on 127.0.0.1 only, lists the apps on this computer and
+// switches sharing on and off. The tray / menu bar icon opens it.
+//
+// Only this computer can reach the page, and only with the secret in the link
+// the icon opens: the page's cookie is HttpOnly and SameSite=Strict, the Host
+// header must be 127.0.0.1 (no DNS rebinding), and every change needs a
+// custom header, which other websites cannot send without permission.
+
+//go:embed center
+var centerFiles embed.FS
+
+// Pro fills these in; nil in the free version.
+var (
+	proStatus   func() (active bool, msg string)
+	proActivate func(key string) (msg string, err error)
+)
+
+// Ports dev servers commonly use, checked to suggest apps to share.
+var commonPorts = []int{3000, 3001, 4000, 4200, 4321, 5000, 5173, 5174, 8000, 8080, 8081, 8888, 1313, 19006}
+
+type center struct {
+	token string
+	port  int
+	opts  shareOptions
+	quit  chan struct{}
+
+	mu     sync.Mutex
+	shares map[int]*share // by the shared app's port
+}
+
+const centerCookie = "localplace_center"
+
+func newCenter() *center {
+	return &center{token: newToken() + newToken(), opts: defaultShareOptions(), quit: make(chan struct{}), shares: map[int]*share{}}
+}
+
+// url is what the tray icon opens: it carries the secret once.
+func (c *center) url() string {
+	return fmt.Sprintf("http://127.0.0.1:%d/?t=%s", c.port, c.token)
+}
+
+// serve listens on a free 127.0.0.1 port and serves the control page.
+func (c *center) serve() (*http.Server, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	c.port = ln.Addr().(*net.TCPAddr).Port
+	srv := &http.Server{Handler: c, ReadHeaderTimeout: 10 * time.Second}
+	go srv.Serve(ln)
+	return srv, nil
+}
+
+func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cache-Control", "no-store")
+
+	// Only this computer, by its address: a hostname here means DNS rebinding.
+	if r.Host != fmt.Sprintf("127.0.0.1:%d", c.port) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	// Lets a second launch recognise a running command center. Reveals nothing.
+	if r.URL.Path == "/ping" {
+		fmt.Fprint(w, "localplace command center")
+		return
+	}
+	// The link from the tray icon trades its secret for a cookie, then drops it from the address bar.
+	if t := r.URL.Query().Get("t"); t != "" && r.URL.Path == "/" {
+		if subtle.ConstantTimeCompare([]byte(t), []byte(c.token)) == 1 {
+			http.SetCookie(w, &http.Cookie{Name: centerCookie, Value: c.token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		}
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
+	if !c.authorized(r) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprint(w, `<!doctype html><title>localplace</title><p style="font:16px system-ui;margin:3em">Open the command center from the localplace icon in your menu bar or system tray.</p>`)
+		return
+	}
+
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		c.api(w, r)
+		return
+	}
+	sub, _ := fs.Sub(centerFiles, "center")
+	http.FileServer(http.FS(sub)).ServeHTTP(w, r)
+}
+
+func (c *center) authorized(r *http.Request) bool {
+	ck, err := r.Cookie(centerCookie)
+	return err == nil && subtle.ConstantTimeCompare([]byte(ck.Value), []byte(c.token)) == 1
+}
+
+// ---------------------------------------------------------------- API
+
+type deviceInfo struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	IP       string `json:"ip"`
+	LastSeen string `json:"lastSeen"`
+}
+
+type shareInfo struct {
+	Port    int          `json:"port"`
+	Target  string       `json:"target"`
+	Links   []string     `json:"links"`
+	QR      string       `json:"qr"` // SVG
+	AppUp   bool         `json:"appUp"`
+	Devices []deviceInfo `json:"devices"`
+	Limit   int          `json:"limit"` // paired devices allowed, 0 = no limit
+	Notes   []string     `json:"notes"`
+}
+
+type stateInfo struct {
+	Version      string      `json:"version"`
+	Edition      string      `json:"edition"`
+	ProActive    bool        `json:"proActive"`
+	ProMessage   string      `json:"proMessage"`
+	CanActivate  bool        `json:"canActivate"`
+	Shares       []shareInfo `json:"shares"`
+	Detected     []int       `json:"detected"`
+	StartAtLogin bool        `json:"startAtLogin"`
+	LoginSupport bool        `json:"loginSupported"`
+}
+
+func (c *center) api(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		// Other websites can't send this header without a CORS preflight, which we never allow.
+		if r.Header.Get("X-Localplace") != "1" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if o := r.Header.Get("Origin"); o != "" && o != fmt.Sprintf("http://127.0.0.1:%d", c.port) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+	}
+	var body struct {
+		Port int    `json:"port"`
+		ID   string `json:"id"`
+		On   bool   `json:"on"`
+		Key  string `json:"key"`
+	}
+	if r.Method == http.MethodPost {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
+			apiError(w, "bad request")
+			return
+		}
+	}
+
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/api/state":
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/share":
+		if err := c.start(body.Port); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/stop":
+		c.stop(body.Port)
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/forget":
+		c.forget(body.Port, body.ID)
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/login":
+		if err := setStartAtLogin(body.On); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/activate":
+		if proActivate == nil {
+			apiError(w, "This is the free version. Download localplace Pro to activate a license.")
+			return
+		}
+		if _, err := proActivate(body.Key); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		c.restartAll() // so running shares pick up Pro features
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/quit":
+		writeJSON(w, map[string]bool{"ok": true})
+		go c.shutdown()
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+func apiError(w http.ResponseWriter, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusBadRequest)
+	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+func (c *center) start(port int) error {
+	t, err := parseTarget(strconv.Itoa(port))
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.shares[port]; ok {
+		return nil
+	}
+	if port == c.port {
+		return errors.New("that's the command center's own port")
+	}
+	s, err := startShare(t, c.opts)
+	if err != nil {
+		return err
+	}
+	c.shares[port] = s
+	go func() {
+		<-s.done
+		c.mu.Lock()
+		if c.shares[port] == s {
+			delete(c.shares, port)
+		}
+		c.mu.Unlock()
+	}()
+	return nil
+}
+
+func (c *center) stop(port int) {
+	c.mu.Lock()
+	s := c.shares[port]
+	delete(c.shares, port)
+	c.mu.Unlock()
+	if s != nil {
+		s.Stop()
+	}
+}
+
+// restartAll stops and starts every running share. Paired devices are
+// remembered, so phones reconnect on the same address.
+func (c *center) restartAll() {
+	c.mu.Lock()
+	ports := make([]int, 0, len(c.shares))
+	for p := range c.shares {
+		ports = append(ports, p)
+	}
+	c.mu.Unlock()
+	for _, p := range ports {
+		c.stop(p)
+		c.start(p)
+	}
+}
+
+func (c *center) forget(port int, id string) {
+	c.mu.Lock()
+	s := c.shares[port]
+	c.mu.Unlock()
+	if s != nil && s.a.state != nil && id != "" {
+		s.a.state.forget(id)
+	}
+}
+
+func (c *center) shutdown() {
+	c.mu.Lock()
+	all := make([]*share, 0, len(c.shares))
+	for _, s := range c.shares {
+		all = append(all, s)
+	}
+	c.shares = map[int]*share{}
+	c.mu.Unlock()
+	for _, s := range all {
+		s.Stop()
+	}
+	select {
+	case <-c.quit:
+	default:
+		close(c.quit)
+	}
+}
+
+// running reports how many apps are being shared, for the tray.
+func (c *center) running() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.shares)
+}
+
+func (c *center) state() stateInfo {
+	out := stateInfo{Version: version, Edition: edition, CanActivate: proActivate != nil,
+		StartAtLogin: startAtLogin(), LoginSupport: loginSupported()}
+	if proStatus != nil {
+		out.ProActive, out.ProMessage = proStatus()
+	}
+
+	c.mu.Lock()
+	shares := make([]*share, 0, len(c.shares))
+	ports := make([]int, 0, len(c.shares))
+	for p, s := range c.shares {
+		shares = append(shares, s)
+		ports = append(ports, p)
+	}
+	c.mu.Unlock()
+
+	shared := map[int]bool{}
+	for i, s := range shares {
+		shared[ports[i]] = true
+		links := s.links()
+		info := shareInfo{Port: ports[i], Target: s.a.target.String(), Links: links, QR: qrSVG(links[0]),
+			AppUp: s.a.target.up(), Limit: s.a.h.hooks.maxDevices, Notes: s.a.bannerExtras, Devices: []deviceInfo{}}
+		if st := s.a.state; st != nil {
+			for _, d := range st.devices() {
+				info.Devices = append(info.Devices, deviceInfo{ID: d.ID, Name: d.Name, IP: d.IP, LastSeen: d.LastSeen.Format("Jan 2 15:04")})
+			}
+		}
+		out.Shares = append(out.Shares, info)
+	}
+	sort.Slice(out.Shares, func(i, j int) bool { return out.Shares[i].Port < out.Shares[j].Port })
+
+	// Suggest apps that are running but not shared yet. Skip our own ports.
+	ours := map[int]bool{c.port: true}
+	for _, s := range shares {
+		ours[s.a.port] = true
+	}
+	out.Detected = []int{}
+	for _, p := range detectPorts(commonPorts) {
+		if !shared[p] && !ours[p] {
+			out.Detected = append(out.Detected, p)
+		}
+	}
+	return out
+}
+
+// detectPorts returns the ports with something listening on this computer.
+func detectPorts(ports []int) []int {
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	var found []int
+	for _, p := range ports {
+		wg.Add(1)
+		go func(p int) {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+			defer cancel()
+			if c, err := (target{scheme: "http", host: "localhost", port: p}).dial(ctx); err == nil {
+				c.Close()
+				if isAirPlay(p) {
+					return
+				}
+				mu.Lock()
+				found = append(found, p)
+				mu.Unlock()
+			}
+		}(p)
+	}
+	wg.Wait()
+	sort.Ints(found)
+	return found
+}
+
+// isAirPlay spots macOS's AirPlay Receiver, which listens on port 5000 (and
+// 7000) and isn't anyone's dev server.
+func isAirPlay(port int) bool {
+	cl := &http.Client{Timeout: 400 * time.Millisecond}
+	resp, err := cl.Get(fmt.Sprintf("http://127.0.0.1:%d/", port))
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	s := resp.Header.Get("Server")
+	return strings.Contains(s, "AirTunes") || strings.Contains(s, "AirPlay")
+}
+
+// qrSVG draws a QR code as an SVG with a white quiet zone.
+func qrSVG(text string) string {
+	code, err := qr.Encode(text, qr.M)
+	if err != nil {
+		return ""
+	}
+	n, q := code.Size, 2
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges"><rect width="100%%" height="100%%" fill="#fff"/><path fill="#111" d="`, n+2*q, n+2*q)
+	for y := 0; y < n; y++ {
+		for x := 0; x < n; x++ {
+			if code.Black(x, y) {
+				fmt.Fprintf(&b, "M%d %dh1v1h-1z", x+q, y+q)
+			}
+		}
+	}
+	b.WriteString(`"/></svg>`)
+	return b.String()
+}
+
+// ---------------------------------------------------------------- running it
+
+// centerInfo is saved while the command center runs, so a second launch
+// opens the running one instead of starting another.
+type centerInfo struct {
+	Port  int    `json:"port"`
+	Token string `json:"token"`
+	PID   int    `json:"pid"`
+}
+
+func centerInfoPath() string { return filepath.Join(configDir(), "command-center.json") }
+
+// alreadyRunning opens the existing command center, if there is one.
+func alreadyRunning() bool {
+	b, err := os.ReadFile(centerInfoPath())
+	if err != nil {
+		return false
+	}
+	var ci centerInfo
+	if json.Unmarshal(b, &ci) != nil || ci.Port == 0 {
+		return false
+	}
+	cl := &http.Client{Timeout: time.Second}
+	resp, err := cl.Get(fmt.Sprintf("http://127.0.0.1:%d/ping", ci.Port))
+	if err != nil {
+		return false
+	}
+	b, _ = io.ReadAll(io.LimitReader(resp.Body, 64))
+	resp.Body.Close()
+	if string(b) != "localplace command center" {
+		return false
+	}
+	openURL(fmt.Sprintf("http://127.0.0.1:%d/?t=%s", ci.Port, ci.Token))
+	return true
+}
+
+// runCommandCenter starts the command center and its tray icon.
+func runCommandCenter(args ...string) {
+	background := false
+	for _, a := range args {
+		if a == "--background" || a == "-background" {
+			background = true
+		}
+	}
+	if !background && alreadyRunning() {
+		return
+	}
+	c := newCenter()
+	srv, err := c.serve()
+	if err != nil {
+		fatal("could not start the command center: %v", err)
+	}
+	os.MkdirAll(configDir(), 0o700)
+	if b, err := json.Marshal(centerInfo{Port: c.port, Token: c.token, PID: os.Getpid()}); err == nil {
+		os.WriteFile(centerInfoPath(), b, 0o600)
+	}
+	defer os.Remove(centerInfoPath())
+
+	if !background {
+		openURL(c.url())
+	}
+	fmt.Printf("localplace command center: %s\n", c.url())
+	runTray(c) // blocks until Quit
+	c.shutdown()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	srv.Shutdown(ctx)
+}
+
+func init() {
+	subcommands["app"] = func(args []string) { runCommandCenter(args...) }
+}
+
+// openURL opens a link in the default browser.
+func openURL(u string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", u)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", u)
+	default:
+		cmd = exec.Command("xdg-open", u)
+	}
+	cmd.Start()
+}

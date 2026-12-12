@@ -1,6 +1,7 @@
 import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
+import Starfield from "./Starfield.jsx";
 import Demo from "./Demo.jsx";
 import { Header, Footer, Reveal, Cmd, Icon, REPO, DL } from "./ui.jsx";
 
@@ -15,7 +16,7 @@ function detectOS() {
 }
 
 const STEPS = [
-  { icon: "terminal", title: "Run it", text: "Point it at your app's port. The app stays on localhost.", code: "localplace 3000" },
+  { icon: "terminal", title: "Turn it on", text: "Click your app in the menu bar icon, or run one command. The app stays on localhost.", code: "localplace 3000" },
   { icon: "qr", title: "Scan the code", text: "Use your phone's camera. The link holds a one-time pairing secret." },
   { icon: "phone", title: "You're in", text: "Your phone is remembered and gets the same address next time." },
 ];
@@ -41,15 +42,15 @@ const SECURITY = [
 const INSTALL = {
   mac: {
     label: "macOS",
-    files: [["Apple Silicon", "localplace-macos-arm64"], ["Intel", "localplace-macos-amd64"]],
-    steps: ["chmod +x localplace-macos-arm64", "./localplace-macos-arm64 3000"],
-    note: <>If macOS says it can't be verified, run <code>xattr -d com.apple.quarantine localplace-macos-arm64</code> once.</>,
+    files: [["Menu bar app", "localplace-macos.zip"], ["Terminal, Apple Silicon", "localplace-macos-arm64"]],
+    steps: null,
+    note: <>Unzip, drag <b>localplace</b> to Applications and open it: an @ appears in your menu bar. The first time, right-click it and choose <b>Open</b>. In a terminal: <code>localplace 3000</code>.</>,
   },
   windows: {
     label: "Windows",
     files: [["x64", "localplace-windows-amd64.exe"], ["ARM64", "localplace-windows-arm64.exe"]],
     steps: null,
-    note: <>Double-click it and type your port. If the firewall asks, allow <b>Private networks</b>.</>,
+    note: <>Double-click it: an @ appears in the system tray, with your apps one click away. If the firewall asks, allow <b>Private networks</b>.</>,
   },
   linux: {
     label: "Linux",
@@ -118,9 +119,10 @@ function Install() {
 
 function Home() {
   const os = useMemo(detectOS, []);
-  const mainFile = { mac: "localplace-macos-arm64", windows: "localplace-windows-amd64.exe", linux: "localplace-linux-amd64" }[os];
+  const mainFile = { mac: "localplace-macos.zip", windows: "localplace-windows-amd64.exe", linux: "localplace-linux-amd64" }[os];
   return (
     <>
+      <Starfield />
       <Header page="home" />
       <main>
         <section className="hero wrap">

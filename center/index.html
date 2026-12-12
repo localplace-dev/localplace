@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>localplace</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/icon.svg" alt="" width="26" height="26"><span>localplace</span><span id="edition" class="badge"></span></div>
+  <button id="quit" class="ghost" type="button" title="Stop all sharing and quit">Quit</button>
+</header>
+
+<main>
+  <p id="error" class="error" role="alert" hidden></p>
+
+  <section id="shares"></section>
+
+  <section class="card" id="start">
+    <h2>Share an app</h2>
+    <div id="detected"></div>
+    <form id="add" class="add">
+      <label for="port" class="sr">Port</label>
+      <input id="port" inputmode="numeric" pattern="[0-9]*" placeholder="Port, e.g. 3000" autocomplete="off">
+      <button type="submit">Share</button>
+    </form>
+  </section>
+
+  <section class="card settings">
+    <div class="row" id="login-row">
+      <div><b>Start at login</b><span class="muted">Keep the icon in your menu bar after a restart.</span></div>
+      <label class="switch"><input type="checkbox" id="login"><span></span></label>
+    </div>
+    <div class="row" id="license-row">
+      <div><b>License</b><span class="muted" id="license-msg"></span></div>
+      <a id="get-pro" class="link" href="https://localplace.dev/pro/" target="_blank" rel="noopener noreferrer">Get Pro</a>
+    </div>
+    <form id="activate" class="add" hidden>
+      <label for="key" class="sr">License key</label>
+      <input id="key" placeholder="Paste your license key (PP1…)" autocomplete="off" spellcheck="false">
+      <button type="submit">Activate</button>
+    </form>
+  </section>
+
+  <p class="foot muted">Only this computer can open this page. <span id="version"></span></p>
+</main>
+
+<template id="share-tpl">
+  <article class="card share">
+    <div class="share-head">
+      <div><span class="dot"></span><b class="target"></b><span class="muted app-state"></span></div>
+      <button class="ghost stop" type="button">Stop</button>
+    </div>
+    <div class="share-body">
+      <div class="qr" aria-label="QR code: scan with your phone camera"></div>
+      <div class="share-side">
+        <p class="muted">Scan with your phone camera, or open:</p>
+        <ul class="links"></ul>
+        <h3>Paired devices <span class="limit muted"></span></h3>
+        <ul class="devices"></ul>
+        <ul class="notes muted"></ul>
+      </div>
+    </div>
+  </article>
+</template>
+</body>
+</html>

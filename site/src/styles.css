@@ -280,3 +280,13 @@ h1 { font-size: clamp(38px, 5.4vw, 58px); font-weight: 750; letter-spacing: -0.0
 .grid.two { grid-template-columns: repeat(2, 1fr); }
 @media (max-width: 640px) { .grid.two { grid-template-columns: 1fr; } }
 .compare td { font-size: 14.5px; }
+
+/* ---------- space background ---------- */
+html { background: var(--bg); }
+body { background: transparent; }
+.starfield { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; }
+#root { position: relative; z-index: 1; }
+@media (prefers-color-scheme: dark) {
+  html { background: radial-gradient(1200px 700px at 80% -10%, #16213a 0%, transparent 60%), radial-gradient(900px 600px at -10% 110%, #151a2e 0%, transparent 60%), var(--bg); background-attachment: fixed; }
+}
+.band { background: color-mix(in srgb, var(--bg-soft) 72%, transparent); }

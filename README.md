@@ -65,19 +65,36 @@ Get the file for your computer from the [Releases page](../../releases/latest):
 
 | Computer | File |
 |---|---|
-| Windows | `localplace-windows-amd64.exe` |
-| Mac (Apple Silicon: M1/M2/M3/M4) | `localplace-macos-arm64` |
-| Mac (Intel) | `localplace-macos-amd64` |
+| Mac | `localplace-macos.zip` (menu bar app, Apple Silicon and Intel) |
+| Windows | `localplace-windows-amd64.exe` (or `-arm64`) |
 | Linux | `localplace-linux-amd64` (or `-arm64`, e.g. for a Raspberry Pi) |
 
-**Windows:** double-click it and type your port. If a firewall prompt appears, allow **Private networks**.
+**Mac:** unzip, drag **localplace** to Applications and open it. The first time, macOS may say it can't verify the app: right-click it, choose **Open**, then **Open** again. An @ icon appears in your menu bar.
 
-**Mac / Linux:** in a terminal:
+**Windows:** double-click the file. An @ icon appears in the system tray. If a firewall prompt appears, allow **Private networks**.
+
+**Linux:** run `./localplace-linux-amd64` (after `chmod +x`). The icon shows in the system tray on desktops that have one.
+
+### The command center
+
+Opening localplace without anything after it (double-click, or just `localplace`) starts the **command center**: a menu bar / tray icon and a small page that
+
+- finds the dev servers running on this computer and shares one with a click,
+- shows the QR code and links,
+- lists paired phones, with **Forget**,
+- can start localplace at login, and shows your license.
+
+The page only answers on this computer (127.0.0.1), behind a secret in the link the icon opens.
+
+### In a terminal
+
+Everything also works from a terminal, exactly as before:
+
 ```sh
-chmod +x localplace-*
-./localplace-macos-arm64 3000
+localplace 3000
 ```
-On a Mac the first run may say the app "can't be verified". Run `xattr -d com.apple.quarantine localplace-macos-arm64` once, or right-click the file, choose **Open**, then **Open** again.
+
+On a Mac the terminal version is `localplace-macos-arm64` (or `-amd64`); run `chmod +x` on it first.
 
 **With Go installed:** `go install localplace.dev@latest`
 
@@ -90,6 +107,7 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 ## Usage
 
 ```
+localplace                    open the command center (menu bar / tray)
 localplace <target> [options]
 
 Target:

@@ -1,6 +1,7 @@
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
+import Starfield from "./Starfield.jsx";
 import { Header, Footer, Reveal, Icon, REPO } from "./ui.jsx";
 
 // Stripe Payment Links (live mode). Paste the https://buy.stripe.com/... URLs
@@ -116,6 +117,7 @@ const FAQ = [
 function Pro() {
   return (
     <>
+      <Starfield />
       <Header page="pro" />
       <main>
         <section className="hero-pro wrap">

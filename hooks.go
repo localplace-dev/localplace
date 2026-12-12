@@ -25,6 +25,8 @@ type app struct {
 	wrapListener func(net.Listener) net.Listener
 	// bannerExtras are extra lines printed under the QR code.
 	bannerExtras []string
+	// done is closed when the share stops, so Pro background work can end.
+	done chan struct{}
 }
 
 var (
