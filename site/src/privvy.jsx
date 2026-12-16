@@ -20,7 +20,7 @@ const FEATURES = [
 
 const AI_PROMPT =
   "Install privvy, a private browser: on macOS run `curl -fsSL https://localplace.dev/privvy/install.sh | sh`, " +
-  "on Windows run `irm https://localplace.dev/privvy/install.ps1 | iex` in PowerShell. Then open https://example.com with it.";
+  "on Windows run `irm https://localplace.dev/privvy/install-windows.txt | iex` in PowerShell. Then open https://example.com with it.";
 
 const FAQ = [
   ["Is it really free?",
@@ -63,7 +63,7 @@ function Privvy() {
           <Reveal as="h3">Mac</Reveal>
           <Reveal><Cmd>curl -fsSL https://localplace.dev/privvy/install.sh | sh</Cmd></Reveal>
           <Reveal as="h3">Windows (PowerShell)</Reveal>
-          <Reveal><Cmd>irm https://localplace.dev/privvy/install.ps1 | iex</Cmd></Reveal>
+          <Reveal><Cmd>irm https://localplace.dev/privvy/install-windows.txt | iex</Cmd></Reveal>
           <Reveal as="h3">Then</Reveal>
           <Reveal><Cmd>privvy news.ycombinator.com</Cmd></Reveal>
         </section>

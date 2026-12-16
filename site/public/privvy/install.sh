@@ -14,7 +14,7 @@ URL="https://github.com/$REPO/releases/latest/download/privvy-macos.zip"
 say() { printf '%s\n' "$*"; }
 die() { printf 'privvy install: %s\n' "$*" >&2; exit 1; }
 
-[ "$(uname -s)" = "Darwin" ] || die "this installer is for macOS. On Windows run: irm https://localplace.dev/privvy/install.ps1 | iex"
+[ "$(uname -s)" = "Darwin" ] || die "this installer is for macOS. On Windows run: irm https://localplace.dev/privvy/install-windows.txt | iex"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

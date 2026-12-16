@@ -1,6 +1,7 @@
 # privvy installer for Windows.
 #
-#   irm https://localplace.dev/privvy/install.ps1 | iex
+#   irm https://localplace.dev/privvy/install-windows.txt | iex
+# (served as .txt so PowerShell receives it as text; install.ps1 is the same file)
 #
 # Downloads the latest privvy.exe from GitHub into
 # %LOCALAPPDATA%\Programs\privvy, adds it to your PATH (for you only, no admin)
