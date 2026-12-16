@@ -88,7 +88,7 @@ export function Footer() {
   return (
     <footer className="foot">
       <div className="wrap foot-inner">
-        <span>localplace · free and open source, MIT</span>
+        <span>localplace · dev tools that keep your work on your machine · open source, MIT</span>
         <span className="foot-links">
           <a href={REPO}>Source</a>
           <a href={`${REPO}/releases`}>Releases</a>
