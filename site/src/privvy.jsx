@@ -18,6 +18,10 @@ const FEATURES = [
     text: "Uses the engine your computer already has (Safari's on Mac, Edge's on Windows), so sites look right and the download is a few MB." },
 ];
 
+const AI_PROMPT =
+  "Install privvy, a private browser: on macOS run `curl -fsSL https://localplace.dev/privvy/install.sh | sh`, " +
+  "on Windows run `irm https://localplace.dev/privvy/install.ps1 | iex` in PowerShell. Then open https://example.com with it.";
+
 const FAQ = [
   ["Is it really free?",
     "Yes. privvy is free and open source (MIT). No account, no telemetry, no ads on the sites you visit."],
@@ -25,8 +29,8 @@ const FAQ = [
     "Every privvy window is private, all the time: there's no normal mode to forget to switch out of, trackers are blocked by default, and Wipe Now (Cmd/Ctrl-Shift-Delete) signs you out of everything without closing your windows."],
   ["Where does my data go on Windows?",
     "Edge's engine needs a profile folder, so privvy makes a fresh one in your temp folder for each window and deletes it when you close it. Nothing carries over to the next session."],
-  ["The download shows a security warning.",
-    "privvy isn't code-signed yet. On Windows choose More info, then Run anyway. On a Mac, right-click the app and choose Open the first time."],
+  ["Is the install command safe?",
+    "It downloads the same files as the buttons, from privvy's public GitHub releases, and only touches the privvy app folder and one command link. You can open install.sh or install.ps1 in your browser and read it first."],
 ];
 
 function Privvy() {
@@ -48,13 +52,43 @@ function Privvy() {
             <a className="btn" href={PRIVVY_REPO}><GitHubIcon /> Source</a>
           </div>
           <p className="rise d3 dl-note">
+            Downloads show a security warning the first time (<a href="#install">why, and the one-line install that skips it</a>).
             Windows on ARM: <a href={`${PRIVVY_DL}/privvy-windows-arm64.exe`}>privvy-windows-arm64.exe</a>
           </p>
         </section>
 
-        <section className="section wrap">
-          <Reveal as="h2">Use it from the terminal</Reveal>
+        <section className="section wrap" id="install">
+          <Reveal as="h2">Install from the terminal (recommended)</Reveal>
+          <Reveal as="p" className="muted">One line. No security pop-ups, and you get the <code>privvy</code> command.</Reveal>
+          <Reveal as="h3">Mac</Reveal>
+          <Reveal><Cmd>curl -fsSL https://localplace.dev/privvy/install.sh | sh</Cmd></Reveal>
+          <Reveal as="h3">Windows (PowerShell)</Reveal>
+          <Reveal><Cmd>irm https://localplace.dev/privvy/install.ps1 | iex</Cmd></Reveal>
+          <Reveal as="h3">Then</Reveal>
           <Reveal><Cmd>privvy news.ycombinator.com</Cmd></Reveal>
+        </section>
+
+        <section className="section wrap">
+          <Reveal as="h2">Or let your AI install it</Reveal>
+          <Reveal as="p" className="muted">Paste this into Claude Code, Cursor, or any coding agent that can run commands:</Reveal>
+          <Reveal><Cmd>{AI_PROMPT}</Cmd></Reveal>
+        </section>
+
+        <section className="section wrap">
+          <Reveal className="dev-note">
+            <h2>A note from the developer: "Apple could not verify privvy" / "Windows protected your PC"</h2>
+            <p>
+              You'll see these if you use the download buttons. They mean privvy isn't signed with a paid Apple or Microsoft
+              developer certificate yet, not that anything is wrong with it. The code is open, so you can check exactly what it does.
+              The terminal install above skips the warning. If you downloaded the file instead:
+            </p>
+            <ul>
+              <li><strong>Mac:</strong> try to open privvy once, then go to <em>System Settings → Privacy &amp; Security</em>,
+                scroll down and click <em>Open Anyway</em> next to the privvy message. Or run
+                <code>xattr -dr com.apple.quarantine /Applications/privvy.app</code> in Terminal.</li>
+              <li><strong>Windows:</strong> on the blue "Windows protected your PC" screen, click <em>More info</em>, then <em>Run anyway</em>.</li>
+            </ul>
+          </Reveal>
         </section>
 
         <section className="section wrap">
