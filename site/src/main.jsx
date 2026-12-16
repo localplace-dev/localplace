@@ -234,6 +234,17 @@ function Home() {
             <a className="btn primary" href="/pro/">See Pro</a>
           </Reveal>
         </section>
+
+        <section className="section wrap">
+          <Reveal className="also">
+            <img src="/privvy-icon.svg" alt="" width="48" height="48" />
+            <div>
+              <h3>Also from us: privvy</h3>
+              <p>A free private browser you open from the terminal. Nothing kept, trackers blocked.</p>
+            </div>
+            <a className="btn" href="/privvy/">See privvy</a>
+          </Reveal>
+        </section>
       </main>
       <Footer />
     </>

@@ -92,6 +92,7 @@ export function Footer() {
           <a href={REPO}>Source</a>
           <a href={`${REPO}/releases`}>Releases</a>
           <a href="/pro/">Pro</a>
+          <a href="/privvy/">privvy</a>
           <a href={`${REPO}/blob/main/SECURITY.md`}>Security</a>
         </span>
       </div>

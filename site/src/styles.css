@@ -290,3 +290,14 @@ body { background: transparent; }
   html { background: radial-gradient(1200px 700px at 80% -10%, #16213a 0%, transparent 60%), radial-gradient(900px 600px at -10% 110%, #151a2e 0%, transparent 60%), var(--bg); background-attachment: fixed; }
 }
 .band { background: color-mix(in srgb, var(--bg-soft) 72%, transparent); }
+
+/* privvy page + "also from us" card */
+.dl-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+.dl-note { color: var(--muted); font-size: 14px; margin-top: 14px; }
+.app-mark { display: block; margin: 0 auto 14px; border-radius: 16px; }
+.also { display: flex; align-items: center; gap: 18px; padding: 22px 24px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-soft); }
+.also img { flex: none; border-radius: 12px; }
+.also h3 { margin: 0 0 4px; font-size: 18px; }
+.also p { margin: 0; color: var(--muted); }
+.also .btn { margin-left: auto; flex: none; }
+@media (max-width: 640px) { .also { flex-wrap: wrap; } .also .btn { margin-left: 0; } }

@@ -1,0 +1,86 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "./styles.css";
+import Starfield from "./Starfield.jsx";
+import { Header, Footer, Reveal, Icon, Cmd, GitHubIcon } from "./ui.jsx";
+
+const PRIVVY_REPO = "https://github.com/localplace-dev/privvy";
+const PRIVVY_DL = `${PRIVVY_REPO}/releases/latest/download`;
+
+const FEATURES = [
+  { icon: "erase", title: "Nothing remembered",
+    text: "Cookies, logins, cache and history are thrown away when you close it. On a Mac they never touch the disk at all." },
+  { icon: "shield", title: "Trackers blocked",
+    text: "About 90 of the biggest ad, analytics and fingerprinting networks are blocked when other sites try to load them." },
+  { icon: "terminal", title: "Open it from the terminal",
+    text: "privvy example.com opens a site. privvy best tacos searches DuckDuckGo. Or just double-click the app." },
+  { icon: "eye", title: "Real pages, tiny app",
+    text: "Uses the engine your computer already has (Safari's on Mac, Edge's on Windows), so sites look right and the download is a few MB." },
+];
+
+const FAQ = [
+  ["Is it really free?",
+    "Yes. privvy is free and open source (MIT). No account, no telemetry, no ads on the sites you visit."],
+  ["How is this different from a private window?",
+    "Every privvy window is private, all the time: there's no normal mode to forget to switch out of, trackers are blocked by default, and Wipe Now (Cmd/Ctrl-Shift-Delete) signs you out of everything without closing your windows."],
+  ["Where does my data go on Windows?",
+    "Edge's engine needs a profile folder, so privvy makes a fresh one in your temp folder for each window and deletes it when you close it. Nothing carries over to the next session."],
+  ["The download shows a security warning.",
+    "privvy isn't code-signed yet. On Windows choose More info, then Run anyway. On a Mac, right-click the app and choose Open the first time."],
+];
+
+function Privvy() {
+  return (
+    <>
+      <Starfield />
+      <Header page="privvy" />
+      <main>
+        <section className="hero-pro wrap">
+          <img className="rise app-mark" src="/privvy-icon.svg" alt="" width="72" height="72" />
+          <h1 className="rise d1">privvy</h1>
+          <p className="lead rise d1">
+            A private browser you open from the terminal. Nothing is kept after you close it, trackers are blocked, no account.
+            Free, from the makers of localplace.
+          </p>
+          <div className="rise d2 dl-row">
+            <a className="btn primary" href={`${PRIVVY_DL}/privvy-macos.zip`}>Download for Mac</a>
+            <a className="btn primary" href={`${PRIVVY_DL}/privvy-windows-amd64.exe`}>Download for Windows</a>
+            <a className="btn" href={PRIVVY_REPO}><GitHubIcon /> Source</a>
+          </div>
+          <p className="rise d3 dl-note">
+            Windows on ARM: <a href={`${PRIVVY_DL}/privvy-windows-arm64.exe`}>privvy-windows-arm64.exe</a>
+          </p>
+        </section>
+
+        <section className="section wrap">
+          <Reveal as="h2">Use it from the terminal</Reveal>
+          <Reveal><Cmd>privvy news.ycombinator.com</Cmd></Reveal>
+        </section>
+
+        <section className="section wrap">
+          <Reveal as="h2">What it does</Reveal>
+          <div className="grid two">
+            {FEATURES.map((f, i) => (
+              <Reveal key={f.title} delay={i % 2} className="feature">
+                <Icon name={f.icon} />
+                <div><h3>{f.title}</h3><p>{f.text}</p></div>
+              </Reveal>
+            ))}
+          </div>
+        </section>
+
+        <section className="section wrap">
+          <Reveal as="h2">Questions</Reveal>
+          {FAQ.map(([q, a]) => (
+            <Reveal key={q} className="feature">
+              <div><h3>{q}</h3><p>{a}</p></div>
+            </Reveal>
+          ))}
+        </section>
+      </main>
+      <Footer />
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")).render(<StrictMode><Privvy /></StrictMode>);
