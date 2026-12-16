@@ -7,10 +7,10 @@ import { Header, Footer, Reveal, Icon, REPO } from "./ui.jsx";
 // Stripe Payment Links (live mode). Paste the https://buy.stripe.com/... URLs
 // here when they exist; an empty string shows "Coming soon" instead.
 const CHECKOUT = {
-  proMonthly: "",
-  proYearly: "",
-  companyMonthly: "",
-  companyYearly: "",
+  proMonthly: "https://buy.stripe.com/3cI28j7qt9Bg3erdqd9bO00",
+  proYearly: "https://buy.stripe.com/14A3cn2694gWbKX0Dr9bO01",
+  companyMonthly: "https://buy.stripe.com/14AdR1fWZcNs3ereuh9bO02",
+  companyYearly: "https://buy.stripe.com/14A28jbGJ14KbKX85T9bO03",
 };
 
 const PRO_FEATURES = [
