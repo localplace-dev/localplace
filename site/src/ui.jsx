@@ -74,6 +74,7 @@ export function Header({ page }) {
           <a href="/#install" className="hide-sm">Install</a>
           <a href="/#security" className="hide-sm">Security</a>
           <a href="/pro/" aria-current={page === "pro" ? "page" : undefined}>Pro</a>
+          <a href="/privvy/" aria-current={page === "privvy" ? "page" : undefined}>privvy</a>
           <a href={REPO} className="gh">
             <GitHubIcon /> <span>GitHub</span>
           </a>
