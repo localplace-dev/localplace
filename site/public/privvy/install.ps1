@@ -5,7 +5,7 @@
 #
 # Downloads the latest privvy.exe from GitHub into
 # %LOCALAPPDATA%\Programs\privvy, adds it to your PATH (for you only, no admin)
-# and adds a Start menu shortcut. Read it first if you like.
+# and adds Start menu and desktop shortcuts. Read it first if you like.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -31,14 +31,20 @@ if (-not ($userPath -split ';' | Where-Object { $_ -eq $dir })) {
   $env:Path += ";$dir"
 }
 
-# Start menu shortcut
-$lnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\privvy.lnk'
+# Start menu and desktop shortcuts (they show the icon built into privvy.exe)
 $ws = New-Object -ComObject WScript.Shell
-$s = $ws.CreateShortcut($lnk)
-$s.TargetPath = $exe
-$s.Description = 'privvy - private browser'
-$s.Save()
+$places = @(
+  (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\privvy.lnk'),
+  (Join-Path ([Environment]::GetFolderPath('Desktop')) 'privvy.lnk')
+)
+foreach ($lnk in $places) {
+  $s = $ws.CreateShortcut($lnk)
+  $s.TargetPath = $exe
+  $s.IconLocation = "$exe,0"
+  $s.Description = 'privvy - private browser'
+  $s.Save()
+}
 
 Write-Host "Installed privvy to $exe"
 Write-Host "Open a new terminal and try:  privvy example.com"
-Write-Host "Or find privvy in the Start menu."
+Write-Host "Or open privvy from your desktop or the Start menu."
