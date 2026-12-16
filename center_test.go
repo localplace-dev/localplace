@@ -222,3 +222,10 @@ func TestPNGToICO(t *testing.T) {
 		t.Errorf("ico header: %v", ico[:22])
 	}
 }
+
+func TestCleanURLLocal(t *testing.T) {
+	s := &share{a: &app{target: target{scheme: "http", host: "localhost", port: 5173}}}
+	if got := s.cleanURL(); got != "http://localhost:5173/" {
+		t.Fatalf("cleanURL = %q", got)
+	}
+}

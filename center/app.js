@@ -50,12 +50,16 @@ function copyButton(text) {
   return b;
 }
 
-function renderShare(s) {
+function renderShare(s, hasPrivvy) {
   const node = $("#share-tpl").content.firstElementChild.cloneNode(true);
   node.querySelector(".target").textContent = s.target;
   node.querySelector(".dot").classList.toggle("down", !s.appUp);
   node.querySelector(".app-state").textContent = s.appUp ? "shared on your Wi-Fi" : "your app isn't running yet";
   node.querySelector(".stop").onclick = () => act("/api/stop", { port: s.port });
+  const pv = node.querySelector(".privvy");
+  pv.hidden = !hasPrivvy;
+  pv.onclick = () => act("/api/privvy", { port: s.port });
+  node.querySelector(".privvy-get").hidden = hasPrivvy;
   // The SVG comes from our own server (qrSVG), never from user input.
   node.querySelector(".qr").innerHTML = s.qr;
 
@@ -83,7 +87,7 @@ function render(st) {
   $("#version").textContent = `Version ${st.version}`;
 
   const shares = $("#shares");
-  shares.replaceChildren(...(st.shares || []).map(renderShare));
+  shares.replaceChildren(...(st.shares || []).map((s) => renderShare(s, st.hasPrivvy)));
 
   const det = $("#detected");
   if (st.detected.length) {

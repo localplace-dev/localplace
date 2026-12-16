@@ -42,6 +42,7 @@ func main() {
 	fresh := flag.Bool("fresh", false, "don't remember anything: new link, nothing saved")
 	allowAny := flag.Bool("allow-any-network", false, "accept devices outside private network ranges (not recommended)")
 	noAuth := flag.Bool("no-auth", false, "disable pairing (anyone on your network can open it)")
+	clean := flag.Bool("privvy", false, "also open the app in a clean privvy window (no cookies, cache or logins)")
 	showVersion := flag.Bool("version", false, "print version")
 	flag.Usage = usage
 	flag.CommandLine.Parse(flagsFirst(os.Args[1:]))
@@ -77,6 +78,14 @@ func main() {
 			warn("Nothing is answering on localhost:%d yet. Start your app; localplace will pick it up.", t.port)
 		} else {
 			warn("Can't reach %s yet. Check that computer is on and the app is running there.", t)
+		}
+	}
+
+	if *clean {
+		if err := openInPrivvy(s.cleanURL()); err != nil {
+			warn("%v", err)
+		} else {
+			fmt.Println("Opened a clean privvy window: what a first-time visitor sees.")
 		}
 	}
 
@@ -161,6 +170,10 @@ chaining (localplace.dev/pro).
 Commands:
   localplace devices          list paired devices
   localplace forget <id|all>  unpair a device, or everything
+
+With privvy (localplace.dev/privvy) installed, add -privvy to also open
+your app in a clean private window: test on your phone and as a
+first-time visitor at once.
 
 Options:
 `)

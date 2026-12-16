@@ -153,6 +153,7 @@ type stateInfo struct {
 	Detected     []int       `json:"detected"`
 	StartAtLogin bool        `json:"startAtLogin"`
 	LoginSupport bool        `json:"loginSupported"`
+	HasPrivvy    bool        `json:"hasPrivvy"`
 }
 
 func (c *center) api(w http.ResponseWriter, r *http.Request) {
@@ -191,6 +192,19 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/stop":
 		c.stop(body.Port)
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/privvy":
+		c.mu.Lock()
+		sh := c.shares[body.Port]
+		c.mu.Unlock()
+		if sh == nil {
+			apiError(w, "That app isn't shared right now.")
+			return
+		}
+		if err := openInPrivvy(sh.cleanURL()); err != nil {
+			apiError(w, err.Error())
+			return
+		}
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/forget":
 		c.forget(body.Port, body.ID)
@@ -321,7 +335,7 @@ func (c *center) running() int {
 
 func (c *center) state() stateInfo {
 	out := stateInfo{Version: version, Edition: edition, CanActivate: proActivate != nil,
-		StartAtLogin: startAtLogin(), LoginSupport: loginSupported()}
+		StartAtLogin: startAtLogin(), LoginSupport: loginSupported(), HasPrivvy: privvyPath() != ""}
 	if proStatus != nil {
 		out.ProActive, out.ProMessage = proStatus()
 	}

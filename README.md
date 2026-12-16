@@ -115,6 +115,7 @@ Target:
 
   -listen 7777            port your phone connects to (picks a free one if taken)
   -fresh                  remember nothing: new link, nothing saved, dies on Ctrl+C
+  -privvy                 also open the app in a clean privvy window
   -no-auth                skip pairing (anyone on the Wi-Fi can open it)
   -allow-any-network      accept devices outside private network ranges
   -version                print version
@@ -123,6 +124,11 @@ Commands:
   localplace devices            list paired devices
   localplace forget <id|all>    unpair one device, or everything
 ```
+
+**With privvy.** [privvy](https://localplace.dev/privvy/) is our private browser: every
+window starts with no cookies, cache or logins and keeps nothing. `localplace 3000 -privvy`
+(or **Open clean in privvy** in the command center) shows your app on your phone *and* as a
+first-time visitor on your computer, from one command.
 
 ## Security
 
