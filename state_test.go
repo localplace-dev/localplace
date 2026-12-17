@@ -126,6 +126,7 @@ func TestRollingCredentials(t *testing.T) {
 	st := memState("s")
 	srv := serveState(t, app, st, time.Nanosecond) // roll on every request
 	old := pair(t, srv.URL, "s", "iPhone")
+	time.Sleep(20 * time.Millisecond) // Windows' clock can read the same time for back-to-back requests
 
 	resp, body := get(t, srv.URL+"/", old)
 	if body != "ok" || len(resp.Cookies()) != 1 {
