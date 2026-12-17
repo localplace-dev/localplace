@@ -33,12 +33,12 @@ const AGENT = [
     text: "Each lane is a branch or commit in its own checkout, on its own port, with its own dev server." },
   { icon: "compare", title: "Test versions against each other",
     text: "Load the same pages from every lane and see exactly what changed: status, speed, size, content." },
-  { icon: "check", title: "Check every page",
-    text: "Status, load time and server errors, plus the lane's logs when something breaks." },
+  { icon: "eye", title: "See what it built",
+    text: "look: screenshots at phone and desktop size, plus console errors, failed requests and layout problems." },
   { icon: "qr", title: "Show you on your phone",
     text: "Your agent hands you a QR code for any lane. Scan it and test on the real device." },
-  { icon: "eye", title: "Open it clean in privvy",
-    text: "A first-visit view on your computer. Pro opens every lane at once, side by side." },
+  { icon: "check", title: "Open it clean in privvy",
+    text: "A first-visit view on your computer. Pro opens and looks at every lane at once." },
   { icon: "erase", title: "Clean up after itself",
     text: "When the agent disconnects, servers stop, phone links die and checkouts are removed." },
 ];
@@ -212,7 +212,7 @@ function Home() {
             </div>
             <Reveal as="h3" className="cmd-title">Add it to Claude Code</Reveal>
             <Reveal><Cmd>{MCP_ADD}</Cmd></Reveal>
-            <Reveal as="p" className="muted small">Other agents: run <code>localplace mcp</code> as a stdio MCP server. Free: 2 lanes at once on this computer and one phone per app. <a href="/pro/">Pro</a>: unlimited lanes, every lane in privvy at once, and soon lanes on your other computers. Lanes are separate checkouts, ports and processes on your own machine.</Reveal>
+            <Reveal as="p" className="muted small">Other agents: run <code>localplace mcp</code> as a stdio MCP server. Free: 2 lanes at once on this computer, one phone per app, and look at one lane at a time (screenshots on macOS for now). <a href="/pro/">Pro</a>: unlimited lanes, look at and open every lane at once, and soon lanes on your other computers. Lanes are separate checkouts, ports and processes on your own machine.</Reveal>
           </div>
         </section>
 

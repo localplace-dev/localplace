@@ -16,8 +16,8 @@ const CHECKOUT = {
 const PRO_FEATURES = [
   { icon: "lanes", title: "Unlimited lanes for your AI agent",
     text: "localplace mcp runs as many versions side by side as your machine can handle (free runs 2). Lanes on your other computers in the chain are coming next." },
-  { icon: "eye", title: "Every lane in privvy at once",
-    text: "Open several localhosts in clean privvy windows in one go, side by side: the free version opens one at a time." },
+  { icon: "eye", title: "Look at and open every lane at once",
+    text: "Your agent screenshots and checks every lane in one go, and opens them all in clean privvy windows side by side. The free version does one at a time." },
   { icon: "phone", title: "More devices",
     text: "Pair as many phones and tablets as you like, each with its own key. Free pairs one phone per app." },
   { icon: "chain", title: "Other computers and chains",
@@ -106,6 +106,7 @@ const COMPARE = [
   ["MCP server for AI agents", true, true],
   ["Lanes running at once", "2", "Unlimited"],
   ["Open lanes in privvy", "One at a time", "Several at once"],
+  ["look: screenshots + problems for your agent", "One lane at a time", "Every lane at once"],
   ["Circuit + Scatter", false, "When it ships"],
 ];
 
