@@ -29,10 +29,10 @@ const ECOSYSTEM = [
 ];
 
 const LOOP = [
-  { icon: "lanes", title: "Run", text: "Your agent starts every version in its own lane: its own branch, port, data and secrets." },
+  { icon: "lanes", title: "Run", text: "Your agent starts every branch in its own lane: its own checkout, port, data and secrets." },
   { icon: "eye", title: "Test", text: "It uses each one like a real visitor in a clean privvy window: clicks through, checks phone and desktop size, and re-tests on every change." },
-  { icon: "compare", title: "Compare", text: "It lays the versions side by side, with changed pixels highlighted and a record of every test it ran." },
-  { icon: "qr", title: "You decide", text: "You and your team try the ones that passed on your phones, leave notes and votes, and pick the winner. Your notes reach the agent on its next step." },
+  { icon: "compare", title: "Compare", text: "It lays the branches side by side, with changed pixels highlighted and a record of every test it ran." },
+  { icon: "qr", title: "You decide", text: "You and your team try the ones that passed on your phones, leave notes and votes, and pick the best one to merge. Your notes reach the agent on its next step." },
 ];
 
 const AGENT = [
@@ -57,9 +57,9 @@ const AGENT = [
 ];
 
 const STAND = [
-  { icon: "check", title: "Proof, not \"done\"", text: "Your agent hands you versions it has run, clicked through and looked at, with the record to show it. Not a summary of what it thinks it built." },
-  { icon: "chain", title: "Agents test, people decide", text: "The agent does the repetitive checking. You and your team keep the judgment: which version, what's wrong, what ships." },
-  { icon: "lock", title: "On your machines", text: "Your code, your app and your secrets stay on your own computers and phones. Free and open source." },
+  { icon: "check", title: "Proof, not \"done\"", text: "Your agent hands you branches it has run, clicked through and looked at, with the record to show it. Not a summary of what it thinks it built." },
+  { icon: "compare", title: "Best, not just passing", text: "Green tests mean nothing broke. Trying every approach side by side, on real phones and in a clean browser, shows you which one is actually better." },
+  { icon: "chain", title: "You decide what merges", text: "The agent does the repetitive checking. You and your team keep the judgment: which branch, what's wrong, what ships." },
 ];
 
 const AUDIENCE = [
@@ -187,8 +187,8 @@ function Home() {
           <div className="hero-copy rise">
             <p className="eyebrow">For developers who build with AI agents</p>
             <h1>Build better<br /><span className="at"><picture><source srcSet="/logo-dark.svg" media="(prefers-color-scheme: dark)" /><img src="/logo.svg" alt="@" width="120" height="120" /></picture></span> localplace</h1>
-            <p className="stand">Your agent tests its work before you see it.</p>
-            <p className="lead">localplace gives your AI agent every version of your app side by side, a clean browser to click through them, and a record of what worked. You pick the winner. All on your own machines.</p>
+            <p className="stand">Know it works before you merge.</p>
+            <p className="lead">Your AI agent runs every branch side by side, uses each one like a real person, and keeps a record of how it did. You and your team pick the best one, then merge it. All on your own machines.</p>
             <div className="cta">
               {mainFile
                 ? <a className="btn primary" href={`${DL}/${mainFile}`}>Download for {INSTALL[os].label}</a>
@@ -209,7 +209,7 @@ function Home() {
 
         <section className="section wrap" id="why">
           <Reveal as="h2">Writing code isn't the hard part anymore. Checking it is.</Reveal>
-          <Reveal as="p" className="sub">Any AI agent can write a feature. Almost none of them can see it, use it, or notice it broke on a phone. So you end up as the tester: open the browser, click around, explain what's wrong, wait, repeat. We think that's backwards. The agent should do the testing. You should do the deciding.</Reveal>
+          <Reveal as="p" className="sub">Any AI agent can write a feature. Almost none of them can see it, use it, or notice it broke on a phone. And passing tests with no merge conflicts only tells you nothing broke, not that it's the best way to build it. So you end up as the tester: open the browser, click around, explain what's wrong, wait, repeat. We think that's backwards. The agent should do the testing. You decide what gets merged.</Reveal>
           <div className="grid">
             {STAND.map((f, i) => (
               <Reveal key={f.title} delay={i} className="feature">
@@ -239,7 +239,7 @@ function Home() {
         </section>
 
         <section className="section wrap" id="loop">
-          <Reveal as="h2">The agent runs, tests and compares. You decide.</Reveal>
+          <Reveal as="h2">The agent runs, tests and compares. You decide what merges.</Reveal>
           <div className="grid two">
             {LOOP.map((f, i) => (
               <Reveal key={f.title} delay={i % 2} className="feature">
