@@ -90,6 +90,14 @@ func (s *mcpServer) toolList() []tool {
 				"Shows the latest result of each test; all lists every step. Use it before committing a version to see the evidence.",
 			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}, "all": {"boolean", "list every step, not just the latest of each test"}}),
 			run:    s.toolLaneReport},
+		{name: "look_diff",
+			desc: "Compare the same page in two versions (lanes or ports): screenshots of both, then one image with every changed pixel in red over the second version, how much of the screen changed and where. " +
+				"Use it to check a change did only what you meant, or to show the user the difference.",
+			schema: schema([]string{"a", "b"}, map[string][2]string{
+				"a": {"string", "first lane name or port (before)"}, "b": {"string", "second lane name or port (after)"},
+				"path": {"string", "page path (default /)"}, "size": {"string", "phone (default), tablet or desktop"},
+			}),
+			rich: s.toolLookDiff},
 		{name: "lane_watch",
 			desc: "Re-run a command (tests, a build) after every change to a lane's files. When it starts failing or passes again, you hear it at the end of your next tool reply, with the failing line. " +
 				"Every run is in the lane's test record. One watch per lane; stop: true ends it.",
