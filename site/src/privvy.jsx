@@ -44,8 +44,8 @@ function Privvy() {
       <Header page="privvy" />
       <main>
         <section className="hero-pro wrap">
-          <img className="rise app-mark" src="/privvy-icon.svg" alt="" width="72" height="72" />
-          <h1 className="rise d1">privvy</h1>
+          <img className="rise app-mark" src="/icon.svg" alt="" width="72" height="72" />
+          <h1 className="rise d1">privvy <span className="muted by">by localplace</span></h1>
           <p className="lead rise d1">
             The private browser for testing and everyday browsing. Every window starts clean and keeps nothing, trackers are blocked,
             and it opens from your terminal or your AI agent. Free and open source, the browser half of the localplace ecosystem.

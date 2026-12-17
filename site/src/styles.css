@@ -321,3 +321,4 @@ body { background: transparent; }
 .eco-dot { width: 28px; height: 28px; border-radius: 7px; border: 2px dashed var(--accent); display: inline-block; }
 .eco-link { margin-top: auto; font-weight: 600; }
 .eco-card .inline-cmd { align-self: flex-start; }
+.by { font-size: .45em; font-weight: 600; letter-spacing: 0; }

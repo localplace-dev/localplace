@@ -18,7 +18,7 @@ function detectOS() {
 const ECOSYSTEM = [
   { role: "Runs it", name: "localplace", icon: "/icon.svg", href: "#install",
     text: "Puts the app on your computer's localhost onto your phone, tablet or another machine, over your own network. Only devices you pair get in." },
-  { role: "Opens it", name: "privvy", icon: "/privvy-icon.svg", href: "/privvy/",
+  { role: "Opens it", name: "privvy", icon: "/icon.svg", href: "/privvy/",
     text: "A private browser where every window is a first-time visitor: no cookies, no cache, no logins, trackers blocked. Nothing kept when it closes.",
     code: "localplace 3000 -privvy" },
   { role: "Connects it", name: "Circuit", soon: true, href: "/pro/",
