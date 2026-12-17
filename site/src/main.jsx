@@ -167,7 +167,7 @@ function Home() {
         <section className="hero wrap">
           <div className="hero-copy rise">
             <p className="eyebrow">Secure local building for developers and their AI agents</p>
-            <h1>Build better<br /><span className="at">@</span> localplace</h1>
+            <h1>Build better<br /><span className="at"><picture><source srcSet="/logo-dark.svg" media="(prefers-color-scheme: dark)" /><img src="/logo.svg" alt="@" width="120" height="120" /></picture></span> localplace</h1>
             <p className="lead">Run every version of your app side by side, test it on real phones and in a clean browser, and let your AI agent check and compare it, all on your own machines. Nothing exposed. No cloud in the middle.</p>
             <div className="cta">
               {mainFile
