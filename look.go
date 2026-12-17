@@ -54,6 +54,9 @@ type lookShot struct {
 	rep  lookReport
 	png  []byte
 	err  error
+	// repBytes is the size of privvy's full report (console, network,
+	// layout checks) that the summary boils down.
+	repBytes int
 }
 
 func (s *mcpServer) toolLook(args json.RawMessage) ([]map[string]any, error) {
@@ -139,6 +142,10 @@ func (s *mcpServer) toolLook(args json.RawMessage) ([]map[string]any, error) {
 
 	var out []map[string]any
 	for _, sh := range shots {
+		s.meter.did("look", 1, int64(sh.repBytes))
+		if sh.png != nil {
+			s.meter.readImage("look", sh.png)
+		}
 		out = append(out, map[string]any{"type": "text", "text": sh.summary(path)})
 		for _, tile := range tiles(sh.png, sh.size.height) {
 			out = append(out, map[string]any{"type": "image", "mimeType": "image/png", "data": base64.StdEncoding.EncodeToString(tile)})
@@ -177,6 +184,7 @@ func takeLook(privvy, dir string, i int, what, url string, sz lookSize, full boo
 	}
 	if b, err := os.ReadFile(strings.TrimSuffix(pngPath, ".png") + ".json"); err == nil {
 		json.Unmarshal(b, &sh.rep)
+		sh.repBytes = len(b)
 	}
 	sh.png, _ = os.ReadFile(pngPath)
 	if sh.png != nil {

@@ -39,6 +39,7 @@ type mcpServer struct {
 	wmu   sync.Mutex
 	lab   *lab
 	tools []tool
+	meter *meter
 }
 
 const mcpInstructions = `localplace runs on the user's computer and keeps their app on their own machines.
@@ -57,8 +58,9 @@ func runMCP(in io.Reader, out io.Writer) {
 	if out == os.Stdout {
 		os.Stdout = os.Stderr
 	}
-	s := &mcpServer{out: out, lab: newLab()}
+	s := &mcpServer{out: out, lab: newLab(), meter: newMeter()}
 	s.tools = s.toolList()
+	defer s.meter.save()
 	defer s.lab.stopAll()
 
 	var wg sync.WaitGroup
@@ -148,6 +150,7 @@ func (s *mcpServer) handle(m rpcMsg) {
 		if err != nil {
 			content = []map[string]any{{"type": "text", "text": err.Error()}}
 		}
+		s.meter.call(p.Name, content)
 		reply.Result = map[string]any{"content": content, "isError": err != nil}
 	default:
 		reply.Error = &rpcError{-32601, fmt.Sprintf("method not found: %s", m.Method)}

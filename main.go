@@ -171,6 +171,7 @@ Commands:
   localplace devices          list paired devices
   localplace forget <id|all>  unpair a device, or everything
   localplace mcp              MCP server for coding agents (Claude Code, Cursor)
+  localplace savings          what localplace saved your agent (kept on this computer)
 
 With privvy (localplace.dev/privvy) installed, add -privvy to also open
 your app in a clean private window: test on your phone and as a

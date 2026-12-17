@@ -358,19 +358,34 @@ func git(dir string, args ...string) (string, error) {
 
 // ringBuf keeps the last max bytes written to it.
 type ringBuf struct {
-	mu  sync.Mutex
-	b   []byte
-	max int
+	mu    sync.Mutex
+	b     []byte
+	max   int
+	total int64 // bytes ever written
 }
 
 func (r *ringBuf) Write(p []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.b = append(r.b, p...)
+	r.total += int64(len(p))
 	if len(r.b) > r.max {
 		r.b = append([]byte(nil), r.b[len(r.b)-r.max:]...)
 	}
 	return len(p), nil
+}
+
+func (r *ringBuf) size() int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.total
+}
+
+// held returns how much is in the buffer now.
+func (r *ringBuf) held() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.b)
 }
 
 func (r *ringBuf) tail(lines int) string {
@@ -389,6 +404,7 @@ type runResult struct {
 	ExitCode int
 	Duration time.Duration
 	Output   string // last lines
+	Bytes    int64  // size of the whole output
 	TimedOut bool
 	When     time.Time
 }
@@ -408,7 +424,7 @@ func (l *lane) runIn(command string, timeout time.Duration) runResult {
 	c.Cancel = func() error { killTree(c); return nil } // stop what the command started, too
 	start := time.Now()
 	err := c.Run()
-	r := runResult{Command: command, Duration: time.Since(start).Round(10 * time.Millisecond), Output: out.tail(120), When: start}
+	r := runResult{Command: command, Duration: time.Since(start).Round(10 * time.Millisecond), Output: out.tail(120), Bytes: out.size(), When: start}
 	if ctx.Err() == context.DeadlineExceeded {
 		r.TimedOut, r.ExitCode = true, -1
 	} else if c.ProcessState != nil {

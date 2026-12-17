@@ -39,6 +39,7 @@ type mcpClient struct {
 
 func startMCP(t *testing.T) *mcpClient {
 	t.Helper()
+	t.Setenv("LOCALPLACE_HOME", t.TempDir()) // the savings receipt goes here, not in the real config
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	done := make(chan struct{})

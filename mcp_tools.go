@@ -322,6 +322,7 @@ func (s *mcpServer) toolLaneLogs(args json.RawMessage) (string, error) {
 	if a.Lines <= 0 {
 		a.Lines = 60
 	}
+	s.meter.did("lane_logs", 1, int64(l.logs.held()))
 	return l.logs.tail(a.Lines), nil
 }
 
@@ -373,7 +374,9 @@ func (s *mcpServer) toolLaneRun(args json.RawMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return l.runIn(a.Command, time.Duration(a.Timeout)*time.Second).text(a.Name), nil
+	r := l.runIn(a.Command, time.Duration(a.Timeout)*time.Second)
+	s.meter.did("lane_run", 1, r.Bytes)
+	return r.text(a.Name), nil
 }
 
 func (s *mcpServer) toolLanesRun(args json.RawMessage) (string, error) {
@@ -407,6 +410,11 @@ func (s *mcpServer) toolLanesRun(args json.RawMessage) (string, error) {
 		go func() { defer wg.Done(); res[i] = l.runIn(a.Command, time.Duration(a.Timeout)*time.Second) }()
 	}
 	wg.Wait()
+	var read int64
+	for _, r := range res {
+		read += r.Bytes
+	}
+	s.meter.did("lanes_run", len(ls), read)
 	var b strings.Builder
 	fmt.Fprintf(&b, "`%s` in %d lanes:\n", a.Command, len(ls))
 	for i, l := range ls {
