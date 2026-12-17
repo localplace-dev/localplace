@@ -152,6 +152,11 @@ Other agents: run `localplace mcp` as a stdio MCP server. Tools:
 | `look` | See a page: screenshots at phone/tablet/desktop size (as images) plus console errors, failed requests and layout problems (macOS for now; Pro: every lane at once) |
 | `lane_note` / `lane_report` / `lanes_report` | The test record: every run, look and check on a lane, with the code version it ran on, plus the agent's notes. Compare lanes on that evidence before committing. Kept in memory only, gone when the lane stops |
 | `workspace_open` / `tab_focus` | Open every lane as a tab in one privvy window, app beside a live panel with its test record (macOS, privvy 0.1.5+). In the panel you can tell the agent what you think of a version, pick one or mark it as needing work, and run its tests again: the agent hears it on its next step |
+| `act` | Use a page like a person in a hidden clean privvy window: click, type, press, scroll, wait. Returns each step's result, where the page ended up, its text, problems and a screenshot. What was typed never comes back (privvy 0.1.7+) |
+| `look_diff` | The same page in two lanes: one image with every changed pixel in red, how much changed and where |
+| `lane_watch` | Re-run tests after every change to a lane's files; the agent hears when they start failing or pass again |
+| `lane_ci` | GitHub's checks for a lane's branch, read with your `gh` (never pushes) |
+| `brief` / `decide` | The whole project in ~2K tokens for a fresh session; decisions recorded in `.localplace/decisions.md` in your repo |
 | `open_privvy` | Open lanes in clean privvy windows for you to look at (Pro: several at once, e.g. every lane side by side) |
 | `apps` | Running dev servers, lanes, shares and paired phones |
 
@@ -159,6 +164,12 @@ Free: 2 lanes at once on this computer, one phone per app, one privvy window at 
 lanes, several privvy windows at once, more devices,
 and (coming) lanes on other computers in your chain. Everything a session starts stops when the
 agent disconnects. A lane's checkout is removed then, unless it has uncommitted work: that is kept.
+**Secrets and data.** `lane_start` takes `env_file` (its values go into the lane's processes) and
+`copy` (files like `dev.db` copied into the lane, so each lane has its own data). Values from the env file
+and from your `.env` / `.env.local` show up as `[secret:NAME]` in everything sent to the agent and to
+co-testers: the agent can use a key without ever reading it. (A page that prints a secret on screen
+still shows it in screenshots.)
+
 **Co-testing.** **Invite a tester** in a lane's panel shows a QR code. Anyone you let scan it (on your
 network) opens that lane's app and a test page: they see what passed and failed and the page checks,
 and can leave notes and votes that reach the agent, marked as feedback rather than instructions. They
