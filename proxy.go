@@ -16,7 +16,8 @@ import (
 const (
 	tokenParam = "pp"
 	// Reserved path prefix localplace answers itself instead of forwarding.
-	ctlPrefix = "/__localplace/"
+	ctlPrefix  = "/__localplace/"
+	cotestPath = ctlPrefix + "test"
 )
 
 // freeDeviceLimit is how many devices the free version pairs per share.
@@ -31,6 +32,8 @@ type config struct {
 	state      *state // nil disables pairing (--no-auth)
 	lanOnly    bool
 	listenPort int // names the cookie; browsers share cookies across ports
+	// cotest serves /__localplace/test for a paired device (lanes only).
+	cotest func(w http.ResponseWriter, r *http.Request, d *device)
 }
 
 type handler struct {
@@ -198,6 +201,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if d, renewed := st.check(c.Value, ip.String(), h.hooks.rollEvery); d != nil {
 			if renewed != "" {
 				h.setCookie(w, renewed)
+			}
+			// The co-test page: only for a device that's paired with this lane.
+			if h.cfg.cotest != nil && (r.URL.Path == cotestPath || strings.HasPrefix(r.URL.Path, cotestPath+"/")) {
+				h.cfg.cotest(w, r, d)
+				return
 			}
 			h.proxy.ServeHTTP(w, r)
 			return

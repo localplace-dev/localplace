@@ -24,7 +24,8 @@ type iteration struct {
 	Took   time.Duration `json:"took"`
 	Detail string        `json:"detail"`
 	Rev    string        `json:"rev"`  // the code it was tested on: commit, + "*" if edited since
-	By     string        `json:"by"`   // "you" (the person, from the panel) or "agent"; empty for tests
+	By     string        `json:"by"`   // "you" (the host, from the panel), "agent", or a co-tester's label
+	Device string        `json:"-"`    // a co-tester\'s device id (votes count once per device)
 	Shot   bool          `json:"shot"` // a look with a screenshot kept in memory
 }
 
@@ -88,7 +89,46 @@ func (l *lane) shot(n int) []byte {
 	return l.shots[n]
 }
 
-// verdict is what the person decided about this lane in the panel, if anything.
+// tally counts co-testers' latest vote per device: picked and needs work.
+func (l *lane) tally() (picked, needsWork int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	last := map[string]string{}
+	for _, it := range l.rec {
+		if it.Kind == "vote" {
+			last[it.Device] = it.What
+		}
+	}
+	for _, v := range last {
+		if v == "picked" {
+			picked++
+		} else {
+			needsWork++
+		}
+	}
+	return
+}
+
+func tallyText(picked, needsWork int) string {
+	if picked+needsWork == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d picked · %d needs work", picked, needsWork)
+}
+
+// inviteLink pairs a co-tester with this lane and opens the co-test page.
+func (l *lane) inviteLink() string {
+	if l.share == nil {
+		return ""
+	}
+	link := l.share.links()[0] // http://ip:port/?pp=SECRET
+	if i := strings.Index(link, "/?"); i > 0 {
+		return link[:i] + cotestPath + link[i+1:]
+	}
+	return strings.TrimSuffix(link, "/") + cotestPath
+}
+
+// verdict is what the host decided about this lane in the panel, if anything.
 func (l *lane) verdict() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -227,10 +267,15 @@ func (s *mcpServer) toolLaneReport(args json.RawMessage) (string, error) {
 		switch it.Kind {
 		case "note":
 			who := "agent"
-			if it.By == "you" {
+			switch {
+			case it.By == "you":
 				who = "the user"
+			case it.Device != "":
+				who = "co-tester " + it.By + " (feedback)"
 			}
 			notes = append(notes, fmt.Sprintf("  #%d %s: %s", it.N, who, it.What))
+		case "vote":
+			notes = append(notes, fmt.Sprintf("  #%d co-tester %s voted: %s", it.N, it.By, it.What))
 		case "verdict":
 			notes = append(notes, fmt.Sprintf("  #%d the user marked this lane: %s", it.N, it.What))
 		}
@@ -268,6 +313,13 @@ func (s *mcpServer) toolLanesReport(json.RawMessage) (string, error) {
 			}
 		}
 		user := l.verdict()
+		if t := tallyText(l.tally()); t != "" {
+			if user == "" {
+				user = "votes: " + t
+			} else {
+				user += ", votes: " + t
+			}
+		}
 		if user == "" {
 			user = "-"
 		}

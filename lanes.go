@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,6 +61,7 @@ type lane struct {
 	lastRun  *runResult
 	rec      []iteration // test record: memory only (record.go)
 	shots    map[int][]byte
+	people   map[string]*tester // co-testers by device id (cotest.go)
 	seq      int
 	started  time.Time
 	exited   chan struct{}
@@ -75,6 +77,22 @@ type lab struct {
 	ws     *workspace    // started by workspace_open
 	wsOpen chan struct{} // closed when the privvy workspace window closes
 	inbox  []string      // what the person said in the panel, for the agent's next reply
+	team   []string      // what co-testers said: delivered apart, labelled as feedback
+}
+
+// tellTeam queues a co-tester's words for the agent.
+func (b *lab) tellTeam(msg string) {
+	b.mu.Lock()
+	b.team = append(b.team, msg)
+	b.mu.Unlock()
+}
+
+func (b *lab) takeTeam() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	m := b.team
+	b.team = nil
+	return m
 }
 
 // tell queues a message from the person for the agent.
@@ -131,6 +149,7 @@ func (b *lab) startLane(o laneOptions) (*lane, error) {
 	// Fresh: lanes come and go on random ports, so nothing is saved for them.
 	so := defaultShareOptions()
 	so.fresh = true
+	so.cotest = func(w http.ResponseWriter, r *http.Request, d *device) { b.serveCotest(w, r, l, d) }
 	s, err := startShare(target{scheme: "http", host: "localhost", port: l.Port}, so)
 	if err != nil {
 		b.drop(l)

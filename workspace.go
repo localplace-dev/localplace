@@ -75,6 +75,8 @@ type dashLane struct {
 	Pass    int              `json:"pass"`
 	Fail    int              `json:"fail"`
 	Steps   int              `json:"steps"`
+	Testers int              `json:"testers"`
+	Tally   string           `json:"tally"`
 	Record  []map[string]any `json:"record"`
 }
 
@@ -82,7 +84,8 @@ func (w *workspace) dash(rw http.ResponseWriter) {
 	lanes := []dashLane{}
 	for _, l := range w.lab.laneList() {
 		rec := l.record()
-		d := dashLane{Name: l.Name, Branch: l.Branch, Port: l.Port, Running: l.running(), Path: l.workdir, Change: l.diffSize(), Steps: len(rec), Record: []map[string]any{}}
+		d := dashLane{Name: l.Name, Branch: l.Branch, Port: l.Port, Running: l.running(), Path: l.workdir, Change: l.diffSize(), Steps: len(rec), Record: []map[string]any{},
+			Testers: len(l.testers()), Tally: tallyText(l.tally())}
 		for _, it := range latest(rec) {
 			if it.OK {
 				d.Pass++
@@ -92,7 +95,11 @@ func (w *workspace) dash(rw http.ResponseWriter) {
 		}
 		for i := len(rec) - 1; i >= 0 && len(d.Record) < 40; i-- {
 			it := rec[i]
-			d.Record = append(d.Record, map[string]any{"n": it.N, "kind": it.Kind, "what": it.What, "ok": it.OK,
+			by := it.By
+			if it.Device != "" {
+				by = "team:" + it.By
+			}
+			d.Record = append(d.Record, map[string]any{"n": it.N, "kind": it.Kind, "what": it.What, "ok": it.OK, "by": by,
 				"detail": it.Detail, "rev": it.Rev, "when": it.When.UnixMilli()})
 		}
 		lanes = append(lanes, d)
@@ -208,6 +215,15 @@ func (w *workspace) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(rw, panelCSS)
 	case strings.HasPrefix(p, "/ws/panel/") && strings.HasSuffix(p, "/act"):
 		w.act(rw, r, strings.TrimSuffix(strings.TrimPrefix(p, "/ws/panel/"), "/act"))
+	case strings.HasPrefix(p, "/ws/panel/") && strings.HasSuffix(p, "/invite.svg"):
+		l := w.lab.lane(strings.TrimSuffix(strings.TrimPrefix(p, "/ws/panel/"), "/invite.svg"))
+		if l == nil || l.inviteLink() == "" {
+			http.NotFound(rw, r)
+			return
+		}
+		rw.Header().Set("Content-Type", "image/svg+xml")
+		rw.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+		fmt.Fprint(rw, qrSVG(l.inviteLink()))
 	case strings.HasPrefix(p, "/ws/panel/") && strings.Contains(p, "/shot/"):
 		w.serveShot(rw, strings.TrimPrefix(p, "/ws/panel/"))
 	case strings.HasPrefix(p, "/ws/panel/") && strings.HasSuffix(p, "/data"):
@@ -276,10 +292,15 @@ func (w *workspace) panelData(rw http.ResponseWriter, name string) {
 	items := make([]map[string]any, 0, len(rec))
 	for i := len(rec) - 1; i >= 0; i-- { // newest first
 		it := rec[i]
-		items = append(items, map[string]any{"n": it.N, "kind": it.Kind, "what": it.What, "ok": it.OK, "by": it.By,
+		by := it.By
+		if it.Device != "" {
+			by = "team:" + it.By
+		}
+		items = append(items, map[string]any{"n": it.N, "kind": it.Kind, "what": it.What, "ok": it.OK, "by": by,
 			"shot": it.Shot, "detail": it.Detail, "rev": it.Rev, "when": it.When.UnixMilli()})
 	}
 	d := map[string]any{
+		"testers": l.testers(), "tally": tallyText(l.tally()), "invite": l.inviteLink(),
 		"name": l.Name, "branch": l.Branch, "ref": l.Ref, "path": l.workdir, "port": l.Port,
 		"running": l.running(), "files": files, "logs": l.logs.tail(80), "change": l.diffSize(),
 		"pass": pass, "fail": fail, "verdict": l.verdict(), "record": items,
@@ -306,6 +327,9 @@ const panelHTML = `<!doctype html><html><head><meta charset="utf-8"><title>%[1]s
 <textarea id="note" rows="2" placeholder="The prices feel cramped on desktop"></textarea>
 <div class="actions"><button id="send" type="button">Send note</button><button id="pick" type="button">Pick this one</button><button id="nope" type="button" title="Needs work">Needs work</button></div>
 <div id="said" class="small muted" role="status"></div></section>
+<section><div class="row"><h2 class="grow">Testers</h2><span id="tally" class="small muted"></span><button id="invite" type="button" class="small-btn">Invite a tester</button></div>
+<div id="inv" hidden><img id="qr" alt="QR code: scan to test this lane"><p class="small muted">Scan on a phone on this network. They'll see this lane's app and test results (never your server output or files), and can leave notes and votes.</p><code id="invlink" class="small"></code></div>
+<ul id="people" class="small"></ul></section>
 <section><h2>Test record</h2><ol id="rec"></ol></section>
 <details id="d-files"><summary>Changes <span id="change" class="muted"></span></summary><pre id="files"></pre></details>
 <details id="d-run"><summary>Last command <span id="runhead" class="muted"></span></summary><button id="rerun" type="button" class="small-btn">Run again</button><pre id="run"></pre></details>
@@ -328,7 +352,10 @@ textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:
 button{font:600 12.5px/1 inherit;font-family:inherit;height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
 #send{flex:1;background:var(--acc);border-color:var(--acc);color:#0b0f17}#pick{flex:1}
 #pick.on{border-color:var(--ok);color:var(--ok)}#nope.on{border-color:var(--bad);color:var(--bad)}
-.small-btn{height:26px;margin:4px 0 6px}
+.small-btn{height:26px;margin:4px 0 6px}.grow{flex:1;margin:0}
+#inv img{display:block;width:180px;height:180px;margin:8px auto;background:#fff;border-radius:8px;padding:6px}#inv code{display:block;word-break:break-all;color:var(--muted)}
+#people{list-style:none;margin:4px 0 0;padding:0}#people li{display:flex;justify-content:space-between;padding:3px 0;color:var(--fg)}
+.who.team{color:#e3b341}
 #said{min-height:16px;margin-top:6px}
 ol{margin:0;padding:0;list-style:none}
 ol li{padding:7px 0;border-top:1px solid var(--line)}ol li:first-child{border-top:0}
@@ -358,11 +385,14 @@ $('note').addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.metaKey|
 $('note').addEventListener('input',function(){say('')});
 $('pick').onclick=function(){act('pick').then(function(){say('Picked. The agent sees it on its next step.')},function(){say('Couldn\'t send.')})};
 $('nope').onclick=function(){act('needs-work').then(function(){say('Marked as needs work. Add a note to say why.');$('note').focus()},function(){say('Couldn\'t send.')})};
+$('invite').onclick=function(){var v=$('inv');v.hidden=!v.hidden;if(!v.hidden&&!$('qr').src)$('qr').src=base+'/invite.svg'+q;$('invite').textContent=v.hidden?'Invite a tester':'Hide'};
 $('rerun').onclick=function(){act('rerun').then(function(){say('Running again…')},function(){say('Nothing to run again yet.')})};
 function record(d){var sig=JSON.stringify(d.record);if(sig===lastRec){upd();return}lastRec=sig;var ol=$('rec');ol.textContent='';
 if(!d.record.length){ol.append(el('li','muted','Nothing yet. Tests, page checks and notes show up here.'));return}
 d.record.forEach(function(it){var li=el('li');
-if(it.kind==='note'){li.append(el('span','who '+(it.by==='you'?'you':'agent'),it.by==='you'?'YOU':'AGENT'),el('span','',it.what))}
+var team=(it.by||'').indexOf('team:')===0,tname=team?it.by.slice(5):'';
+if(it.kind==='note'){li.append(el('span','who '+(team?'team':it.by==='you'?'you':'agent'),team?tname:it.by==='you'?'YOU':'AGENT'),el('span','',it.what))}
+else if(it.kind==='vote'){li.append(el('span','who team',tname),el('span',it.ok?'ok':'bad','voted: '+(it.what==='picked'?'looks good':'needs work')))}
 else if(it.kind==='verdict'){li.append(el('span','who you','YOU'),el('span',it.ok?'ok':'bad',it.what==='picked'?'Picked this version':'Needs work'))}
 else if(it.kind==='commit'){li.append(el('span','who agent','COMMIT'),el('span','',it.what))}
 else{li.append(el('span','mark '+(it.ok?'ok':'bad'),it.ok?'✓':'✗'),el('span','',it.kind+' '+it.what))}
@@ -373,6 +403,9 @@ li.append(m);if(it.shot&&shown[it.n]){var img=el('img');img.alt='What the agent 
 ol.append(li)})}
 function upd(){document.querySelectorAll('.ago').forEach(function(e){e.textContent=ago(+e.dataset.when)})}
 function show(d){$('dot').className='dot'+(d.running?'':' off');
+$('tally').textContent=d.tally||'';$('invlink').textContent=d.invite||'';
+var pl=$('people');pl.textContent='';(d.testers||[]).forEach(function(p){var li=el('li');li.append(el('span','',p.name),el('span','muted',ago(p.when)));pl.append(li)});
+if(!(d.testers||[]).length)pl.append(el('li','muted','No one else is testing this lane yet.'));
 var tests=$('tests');if(d.pass+d.fail===0){tests.textContent='not tested';tests.className='pill'}else if(d.fail){tests.textContent=d.fail+' failing';tests.className='pill bad'}else{tests.textContent=d.pass+' passing';tests.className='pill ok'}
 var v=$('verdict');v.hidden=!d.verdict;v.textContent=d.verdict==='picked'?'picked':'needs work';v.className='pill '+(d.verdict==='picked'?'ok':'bad');
 $('pick').className=d.verdict==='picked'?'on':'';$('nope').className=d.verdict==='needs work'?'on':'';

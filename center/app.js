@@ -109,6 +109,7 @@ function renderLane(l, hasPrivvy) {
   if (l.steps === 0) sum.append(el("span", { className: "pill", textContent: "not tested yet" }));
   if (l.pass) sum.append(el("span", { className: "pill ok", textContent: `${l.pass} passing` }));
   if (l.fail) sum.append(el("span", { className: "pill bad", textContent: `${l.fail} failing` }));
+  if (l.testers) sum.append(el("span", { className: "pill", textContent: `${l.testers} tester${l.testers === 1 ? "" : "s"}${l.tally ? " · " + l.tally : ""}` }));
   if (hasPrivvy && l.running) {
     const b = el("button", { type: "button", className: "ghost small", textContent: "Open in privvy" });
     b.onclick = (e) => { e.preventDefault(); act("/api/lane-privvy", { port: l.port }); };
@@ -118,10 +119,12 @@ function renderLane(l, hasPrivvy) {
   const ol = el("ul", { className: "record" });
   if (!l.record.length) ol.append(el("li", { className: "muted", textContent: "Nothing tested in this lane yet." }));
   for (const it of l.record) {
-    const mark = it.kind === "note" || it.kind === "commit" ? "" : it.ok ? "✓" : "✗";
+    const words = ["note", "commit", "vote", "verdict"].includes(it.kind);
+    const mark = words ? "" : it.ok ? "✓" : "✗";
     const detail = el("span", { className: "d" });
     detail.append([it.detail, it.rev && `@${it.rev}`].filter(Boolean).join(" · ") + (it.detail || it.rev ? " · " : ""), agoSpan(it.when));
-    ol.append(el("li", {}, el("span", { className: "k", textContent: `#${it.n} ${it.kind}` }),
+    const by = (it.by || "").startsWith("team:") ? it.by.slice(5) : it.by === "you" ? "you" : it.by === "agent" ? "agent" : "";
+    ol.append(el("li", {}, el("span", { className: "k", textContent: `#${it.n} ${by || it.kind}` }),
       el("span", { className: "m " + (it.ok ? "ok" : "bad"), textContent: mark }), el("span", { textContent: it.what }), detail));
   }
   d.append(ol);

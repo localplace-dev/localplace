@@ -18,6 +18,7 @@ type shareOptions struct {
 	fresh        bool // remember nothing
 	noAuth       bool // no pairing
 	allowAny     bool // accept devices outside private ranges
+	cotest       func(w http.ResponseWriter, r *http.Request, d *device)
 }
 
 func defaultShareOptions() shareOptions { return shareOptions{listenPort: 7777} }
@@ -56,7 +57,7 @@ func startShare(t target, o shareOptions) (*share, error) {
 
 	a := &app{
 		target: t, state: st, port: port, ips: lanAddrs(), done: make(chan struct{}),
-		h: newHandler(config{target: t, state: st, lanOnly: !o.allowAny, listenPort: port}),
+		h: newHandler(config{target: t, state: st, lanOnly: !o.allowAny, listenPort: port, cotest: o.cotest}),
 	}
 	a.link = func(ip string) string {
 		u := fmt.Sprintf("http://%s:%d/", ip, port)
