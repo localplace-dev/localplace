@@ -161,8 +161,8 @@ function renderCircuit(st) {
   const c = st.circuit;
   if (!c) {
     box.replaceChildren(el("div", { className: "empty-box" },
-      el("p", { className: "muted", textContent: "A closed circuit between your own machines. Your laptop browses through your home computer over every network at once, with each piece split across them (Scatter), so no single network sees your traffic." }),
-      el("a", { className: "link", href: "https://localplace.dev/pro/", target: "_blank", rel: "noopener noreferrer", textContent: "Circuit comes with Pro" })));
+      el("p", { className: "muted", textContent: "A closed circuit between your own machines: your laptop browses through your home computer over every network it has at once, and each piece is split across them (Scatter), so no one network carries a whole piece. In testing now." }),
+      el("a", { className: "link", href: "https://localplace.dev/pro/", target: "_blank", rel: "noopener noreferrer", textContent: "Part of Pro" })));
     return;
   }
   const parts = [];

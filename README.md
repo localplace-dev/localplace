@@ -81,7 +81,11 @@ Opening localplace without anything after it (double-click, or just `localplace`
 
 - finds the dev servers running on this computer and shares one with a click,
 - shows the QR code and links,
-- lists paired phones, with **Forget**,
+- shows the **AI agents** using localplace: each lane (version) they're trying, what passed and
+  failed, and its test record, with **Open in privvy**,
+- shows what localplace did for your agent (the same numbers as `localplace savings`),
+- lists every paired phone, with **Forget**,
+- shows Circuit's status (Pro),
 - can start localplace at login, and shows your license.
 
 The page only answers on this computer (127.0.0.1), behind a secret in the link the icon opens.
@@ -123,6 +127,8 @@ Target:
 Commands:
   localplace devices            list paired devices
   localplace forget <id|all>    unpair one device, or everything
+  localplace mcp                MCP server for AI coding agents (below)
+  localplace savings            what localplace did for your agent (kept on this computer)
 ```
 
 **From your AI agent (MCP).** `localplace mcp` is a Model Context Protocol server, so a coding
@@ -137,18 +143,25 @@ Other agents: run `localplace mcp` as a stdio MCP server. Tools:
 | Tool | What it does |
 |---|---|
 | `share` / `stop_share` | Show an app on your phone: returns a QR code and link |
-| `lane_start` | Run a version (git branch, commit or folder) in its own lane: own worktree, port and command, shared with your phone |
+| `lane_start` | Run a version (git branch, commit or folder) in its own lane: own checkout, port and command, shared with your phone |
 | `lanes` / `lane_logs` / `lane_stop` | Manage lanes and read their server output |
+| `lane_run` / `lanes_run` | Run a command (tests, a build) in one lane, or in every lane at once with a pass/fail table |
+| `lane_diff` / `lane_commit` | See what changed in a lane; commit it to the lane's branch |
 | `check` | Load a page from a lane or port: status, time, size, title |
 | `compare` | Load the same pages from two or more lanes and report what differs |
 | `look` | See a page: screenshots at phone/tablet/desktop size (as images) plus console errors, failed requests and layout problems (macOS for now; Pro: every lane at once) |
+| `lane_note` / `lane_report` / `lanes_report` | The test record: every run, look and check on a lane, with the code version it ran on, plus the agent's notes. Compare lanes on that evidence before committing. Kept in memory only, gone when the lane stops |
+| `workspace_open` / `tab_focus` | Open every lane as a tab in one privvy window, app beside a live panel with its test record (macOS, privvy 0.1.5+) |
 | `open_privvy` | Open lanes in clean privvy windows for you to look at (Pro: several at once, e.g. every lane side by side) |
 | `apps` | Running dev servers, lanes, shares and paired phones |
 
 Free: 2 lanes at once on this computer, one phone per app, one privvy window at a time. Pro: unlimited
 lanes, several privvy windows at once, more devices,
 and (coming) lanes on other computers in your chain. Everything a session starts stops when the
-agent disconnects; lane worktrees are removed.
+agent disconnects. A lane's checkout is removed then, unless it has uncommitted work: that is kept.
+`localplace savings` shows what localplace did for your agent: commands run and pages checked
+inside one call, and how much output it read so the agent didn't have to. Nothing leaves this
+computer.
 
 **With privvy.** [privvy](https://localplace.dev/privvy/) is our private browser: every
 window starts with no cookies, cache or logins and keeps nothing. `localplace 3000 -privvy`
