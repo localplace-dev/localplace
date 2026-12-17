@@ -98,6 +98,10 @@ func (s *mcpServer) toolList() []tool {
 				"path": {"string", "page path (default /)"}, "size": {"string", "phone (default), tablet or desktop"},
 			}),
 			rich: s.toolLookDiff},
+		{name: "lane_ci",
+			desc:   "GitHub's checks (Actions) for the lane's branch at its current commit, read with the user's gh. Read only: never pushes or reruns. Finished checks go into the lane's test record.",
+			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name (a lane started with branch)"}}),
+			run:    s.toolLaneCI},
 		{name: "lane_watch",
 			desc: "Re-run a command (tests, a build) after every change to a lane's files. When it starts failing or passes again, you hear it at the end of your next tool reply, with the failing line. " +
 				"Every run is in the lane's test record. One watch per lane; stop: true ends it.",
