@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -106,6 +107,14 @@ func (s *mcpServer) toolList() []tool {
 				"full_page": {"boolean", "capture the whole page, not just the first screen"},
 			}),
 			rich: s.toolLook},
+		{name: "workspace_open",
+			desc:   "Open the privvy workspace on this computer: one window with a tab per lane (the app next to a live panel of its branch, changes, last command and server output), so the user can watch you work across lanes. Lanes you start appear as tabs automatically. macOS for now.",
+			schema: schema(nil, nil),
+			run:    s.toolWorkspaceOpen},
+		{name: "tab_focus",
+			desc:   "Bring a lane's tab to the front of the privvy workspace, so the user sees the lane you're working on.",
+			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}}),
+			run:    s.toolTabFocus},
 		{name: "open_privvy",
 			desc: "Open lanes or ports in clean privvy windows on this computer (no cookies, cache or logins), for the user to look at as a first-time visitor. " +
 				"Free: one at a time. Pro: several at once (e.g. every lane side by side).",
@@ -711,4 +720,62 @@ func (s *mcpServer) toolOpenPrivvy(args json.RawMessage) (string, error) {
 		opened = append(opened, what+path)
 	}
 	return fmt.Sprintf("Opened in clean privvy windows on this computer: %s.", strings.Join(opened, ", ")), nil
+}
+
+func (s *mcpServer) toolWorkspaceOpen(json.RawMessage) (string, error) {
+	pv := privvyPath()
+	if pv == "" {
+		return "", fmt.Errorf("the workspace opens in privvy. %s", privvyMissing)
+	}
+	if !privvyAtLeast(pv, [3]int{0, 1, 5}) {
+		return "", fmt.Errorf("the workspace needs privvy 0.1.5 or newer. Update it (one line): https://localplace.dev/privvy/")
+	}
+	w, err := s.lab.workspace()
+	if err != nil {
+		return "", err
+	}
+	s.lab.mu.Lock()
+	running := s.lab.wsOpen != nil && !isClosed(s.lab.wsOpen)
+	s.lab.mu.Unlock()
+	if running {
+		return "The privvy workspace is already open.", nil
+	}
+	cmd := exec.Command(pv, "--workspace", w.URL())
+	if err := cmd.Start(); err != nil {
+		return "", fmt.Errorf("could not start privvy: %v", err)
+	}
+	open := make(chan struct{})
+	s.lab.mu.Lock()
+	s.lab.wsOpen = open
+	s.lab.mu.Unlock()
+	go func() { cmd.Wait(); close(open) }() // the user closed the window
+	n := len(s.lab.laneList())
+	return fmt.Sprintf("Opened the privvy workspace with %d tab(s): one per lane. New lanes appear as tabs; use tab_focus to show the user the lane you're on.", n), nil
+}
+
+func (s *mcpServer) toolTabFocus(args json.RawMessage) (string, error) {
+	a, err := parse[struct{ Name string }](args)
+	if err != nil {
+		return "", err
+	}
+	if s.lab.lane(a.Name) == nil {
+		return "", fmt.Errorf("no lane called %q", a.Name)
+	}
+	s.lab.mu.Lock()
+	w := s.lab.ws
+	s.lab.mu.Unlock()
+	if w == nil {
+		return "", fmt.Errorf("the workspace isn't open (workspace_open first)")
+	}
+	w.setFocus(a.Name)
+	return "Lane " + a.Name + " is in front in the privvy workspace.", nil
+}
+
+func isClosed(c chan struct{}) bool {
+	select {
+	case <-c:
+		return true
+	default:
+		return false
+	}
 }

@@ -69,6 +69,8 @@ type lab struct {
 	mu     sync.Mutex
 	lanes  map[string]*lane
 	shares map[int]*share
+	ws     *workspace    // started by workspace_open
+	wsOpen chan struct{} // closed when the privvy workspace window closes
 }
 
 func newLab() *lab { return &lab{lanes: map[string]*lane{}, shares: map[int]*share{}} }
@@ -173,6 +175,13 @@ func (b *lab) laneList() []*lane {
 func (b *lab) stopAll() {
 	for _, l := range b.laneList() {
 		b.drop(l)
+	}
+	b.mu.Lock()
+	ws := b.ws
+	b.ws = nil
+	b.mu.Unlock()
+	if ws != nil {
+		ws.close()
 	}
 	b.mu.Lock()
 	shares := b.shares

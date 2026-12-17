@@ -308,3 +308,39 @@ func TestLaneWorkspace(t *testing.T) {
 	}
 	exec.Command("git", "-C", repo, "worktree", "remove", "--force", paths["fix-b"]).Run()
 }
+
+func TestWorkspaceServer(t *testing.T) {
+	b := newLab()
+	defer b.stopAll()
+	w, err := b.workspace()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.Get(w.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st struct {
+		Tabs     []wsTab
+		FocusSeq int
+	}
+	json.NewDecoder(res.Body).Decode(&st)
+	res.Body.Close()
+	if res.StatusCode != 200 || len(st.Tabs) != 0 {
+		t.Fatalf("state: %d %+v", res.StatusCode, st)
+	}
+	bad := strings.Replace(w.URL(), "t=", "t=x", 1)
+	if res, _ := http.Get(bad); res.StatusCode != 403 {
+		t.Fatalf("wrong token: %d", res.StatusCode)
+	}
+	if !strings.HasPrefix(w.URL(), "http://127.0.0.1:") {
+		t.Fatalf("workspace must listen on 127.0.0.1: %s", w.URL())
+	}
+	w.setFocus("main")
+	res, _ = http.Get(w.URL())
+	json.NewDecoder(res.Body).Decode(&st)
+	res.Body.Close()
+	if st.FocusSeq != 1 {
+		t.Fatalf("focusSeq = %d", st.FocusSeq)
+	}
+}
