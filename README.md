@@ -151,7 +151,7 @@ Other agents: run `localplace mcp` as a stdio MCP server. Tools:
 | `compare` | Load the same pages from two or more lanes and report what differs |
 | `look` | See a page: screenshots at phone/tablet/desktop size (as images) plus console errors, failed requests and layout problems (macOS for now; Pro: every lane at once) |
 | `lane_note` / `lane_report` / `lanes_report` | The test record: every run, look and check on a lane, with the code version it ran on, plus the agent's notes. Compare lanes on that evidence before committing. Kept in memory only, gone when the lane stops |
-| `workspace_open` / `tab_focus` | Open every lane as a tab in one privvy window, app beside a live panel with its test record (macOS, privvy 0.1.5+) |
+| `workspace_open` / `tab_focus` | Open every lane as a tab in one privvy window, app beside a live panel with its test record (macOS, privvy 0.1.5+). In the panel you can tell the agent what you think of a version, pick one or mark it as needing work, and run its tests again: the agent hears it on its next step |
 | `open_privvy` | Open lanes in clean privvy windows for you to look at (Pro: several at once, e.g. every lane side by side) |
 | `apps` | Running dev servers, lanes, shares and paired phones |
 
@@ -159,6 +159,12 @@ Free: 2 lanes at once on this computer, one phone per app, one privvy window at 
 lanes, several privvy windows at once, more devices,
 and (coming) lanes on other computers in your chain. Everything a session starts stops when the
 agent disconnects. A lane's checkout is removed then, unless it has uncommitted work: that is kept.
+**Co-testing.** **Invite a tester** in a lane's panel shows a QR code. Anyone you let scan it (on your
+network) opens that lane's app and a test page: they see what passed and failed and the page checks,
+and can leave notes and votes that reach the agent, marked as feedback rather than instructions. They
+never see your server output, commands, files or other lanes, and can't run anything. Nothing is saved.
+Free: your own phone. Pro: as many people as you like.
+
 `localplace savings` shows what localplace did for your agent: commands run and pages checked
 inside one call, and how much output it read so the agent didn't have to. Nothing leaves this
 computer.
