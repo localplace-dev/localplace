@@ -81,6 +81,16 @@ type dashLane struct {
 }
 
 func (w *workspace) dash(rw http.ResponseWriter) {
+	lanes := w.dashLanes()
+	w.lab.mu.Lock()
+	open := w.lab.wsOpen != nil && !isClosed(w.lab.wsOpen)
+	w.lab.mu.Unlock()
+	rw.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(rw).Encode(map[string]any{"lanes": lanes, "privvyOpen": open})
+}
+
+// dashLanes summarizes every lane: the dashboard's cards and the brief.
+func (w *workspace) dashLanes() []dashLane {
 	lanes := []dashLane{}
 	for _, l := range w.lab.laneList() {
 		rec := l.record()
@@ -104,11 +114,7 @@ func (w *workspace) dash(rw http.ResponseWriter) {
 		}
 		lanes = append(lanes, d)
 	}
-	w.lab.mu.Lock()
-	open := w.lab.wsOpen != nil && !isClosed(w.lab.wsOpen)
-	w.lab.mu.Unlock()
-	rw.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(rw).Encode(map[string]any{"lanes": lanes, "privvyOpen": open})
+	return lanes
 }
 
 // act is what the person does in a lane's panel: a note for the agent, a

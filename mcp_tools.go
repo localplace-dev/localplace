@@ -88,6 +88,16 @@ func (s *mcpServer) toolList() []tool {
 				"Shows the latest result of each test; all lists every step. Use it before committing a version to see the evidence.",
 			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}, "all": {"boolean", "list every step, not just the latest of each test"}}),
 			run:    s.toolLaneReport},
+		{name: "brief",
+			desc: "The whole project in a couple of thousand tokens: every lane (where it stands, what's failing, the newest notes and picks from you, the user and co-testers) and the project's recorded decisions. " +
+				"Call it at the start of a session, after a long gap, or before deciding what to do next, instead of re-reading history.",
+			schema: schema(nil, map[string][2]string{}),
+			run:    s.toolBrief},
+		{name: "decide",
+			desc: "Record a project decision in one sentence (what was decided and why), so later sessions and people see it in brief. " +
+				"Appends to .localplace/decisions.md in the repo: the user's file, committed if they want. Use for real decisions, not progress notes (lane_note is for those).",
+			schema: schema([]string{"text"}, map[string][2]string{"text": {"string", "the decision and why, in a sentence"}, "dir": {"string", "folder in the project (default: where the agent runs)"}}),
+			run:    s.toolDecide},
 		{name: "lanes_report",
 			desc:   "All lanes side by side from their test records: steps, tests passing and failing now, and size of change. For choosing between versions on evidence.",
 			schema: schema(nil, map[string][2]string{}),
