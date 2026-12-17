@@ -39,6 +39,7 @@ type laneOptions struct {
 	Name    string `json:"name"`
 	Command string `json:"command"`
 	Ref     string `json:"ref"`
+	Branch  string `json:"branch"` // new branch for this lane (commits stay on it after the lane stops)
 	Dir     string `json:"dir"`
 	Setup   string `json:"setup"`
 	Port    int    `json:"port"`
@@ -50,9 +51,13 @@ type lane struct {
 	workdir  string
 	worktree string // created by us; removed on stop
 	repo     string
+	base     string // commit the lane started from (for lane_diff)
 	cmd      *exec.Cmd
 	logs     *ringBuf
 	share    *share
+	kept     string // checkout left in place because it had uncommitted changes
+	mu       sync.Mutex
+	lastRun  *runResult
 	started  time.Time
 	exited   chan struct{}
 	exitErr  error
@@ -91,7 +96,10 @@ func (b *lab) startLane(o laneOptions) (*lane, error) {
 	b.mu.Unlock()
 
 	if err := l.prepare(); err != nil {
-		b.drop(l)
+		l.stop(false)
+		b.mu.Lock()
+		delete(b.lanes, o.Name)
+		b.mu.Unlock()
 		return nil, err
 	}
 	if err := l.run(); err != nil {
@@ -111,21 +119,38 @@ func (b *lab) startLane(o laneOptions) (*lane, error) {
 }
 
 func (b *lab) drop(l *lane) {
-	l.stop()
+	l.stop(true)
 	b.mu.Lock()
 	delete(b.lanes, l.Name)
 	b.mu.Unlock()
 }
 
-func (b *lab) stopLane(name string) error {
+// stopLane stops a lane. Uncommitted changes in its checkout block it
+// unless discard is set (they'd be deleted with the checkout).
+func (b *lab) stopLane(name string, discard bool) (kept string, err error) {
 	b.mu.Lock()
 	l := b.lanes[name]
 	b.mu.Unlock()
 	if l == nil {
-		return fmt.Errorf("no lane called %q", name)
+		return "", fmt.Errorf("no lane called %q", name)
 	}
-	b.drop(l)
-	return nil
+	if !discard && l.dirty() {
+		return "", fmt.Errorf("lane %s has uncommitted changes in %s. Commit them (lane_commit), or stop with discard: true to delete them", name, l.workdir)
+	}
+	l.stop(!discard)
+	b.mu.Lock()
+	delete(b.lanes, l.Name)
+	b.mu.Unlock()
+	return l.kept, nil
+}
+
+// dirty reports uncommitted changes in a lane's own checkout.
+func (l *lane) dirty() bool {
+	if l.worktree == "" {
+		return false
+	}
+	out, err := git(l.worktree, "status", "--porcelain")
+	return err == nil && out != ""
 }
 
 func (b *lab) lane(name string) *lane {
@@ -172,6 +197,9 @@ func (l *lane) prepare() error {
 		return fmt.Errorf("folder %s doesn't exist", dir)
 	}
 	l.workdir = dir
+	if l.Branch != "" && l.Ref == "" {
+		l.Ref = "HEAD" // a new branch starts from what's checked out now
+	}
 	if l.Ref != "" {
 		root, err := git(dir, "rev-parse", "--show-toplevel")
 		if err != nil {
@@ -196,7 +224,20 @@ func (l *lane) prepare() error {
 			git(l.repo, "worktree", "remove", "--force", wt) // left over from a crash
 			os.RemoveAll(wt)
 		}
-		if _, err := git(l.repo, "worktree", "add", "--detach", wt, l.Ref); err != nil {
+		base, err := git(l.repo, "rev-parse", "--verify", l.Ref+"^{commit}")
+		if err != nil {
+			return fmt.Errorf("%q isn't a branch, tag or commit here", l.Ref)
+		}
+		l.base = base
+		addArgs := []string{"worktree", "add", "--detach", wt, base}
+		if l.Branch != "" {
+			if _, err := git(l.repo, "rev-parse", "--verify", "refs/heads/"+l.Branch); err == nil {
+				addArgs = []string{"worktree", "add", wt, l.Branch} // continue an existing lane branch
+			} else {
+				addArgs = []string{"worktree", "add", "-b", l.Branch, wt, base}
+			}
+		}
+		if _, err := git(l.repo, addArgs...); err != nil {
 			return fmt.Errorf("checking out %q: %v", l.Ref, err)
 		}
 		l.worktree = wt
@@ -268,7 +309,9 @@ func (l *lane) running() bool {
 	}
 }
 
-func (l *lane) stop() {
+// stop ends the lane. With keepDirty, a checkout holding uncommitted changes
+// is left in place (its path in l.kept) instead of being deleted.
+func (l *lane) stop(keepDirty bool) {
 	if l.share != nil {
 		l.share.Stop()
 	}
@@ -280,6 +323,10 @@ func (l *lane) stop() {
 		}
 	}
 	if l.worktree != "" {
+		if keepDirty && l.dirty() {
+			l.kept = l.worktree
+			return
+		}
 		git(l.repo, "worktree", "remove", "--force", l.worktree)
 		os.RemoveAll(l.worktree)
 		git(l.repo, "worktree", "prune")
@@ -325,4 +372,43 @@ func (r *ringBuf) tail(lines int) string {
 		ls = ls[len(ls)-lines:]
 	}
 	return strings.Join(ls, "\n")
+}
+
+// runResult is one command run in a lane's checkout.
+type runResult struct {
+	Command  string
+	ExitCode int
+	Duration time.Duration
+	Output   string // last lines
+	TimedOut bool
+	When     time.Time
+}
+
+// runIn runs command in the lane's checkout (as the user, with the lane's
+// PORT) and returns its exit code and the end of its output.
+func (l *lane) runIn(command string, timeout time.Duration) runResult {
+	if timeout <= 0 || timeout > 30*time.Minute {
+		timeout = 10 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	out := &ringBuf{max: 48 << 10}
+	c := l.shell(ctx, command)
+	c.Stdout, c.Stderr = out, out
+	setProcessGroup(c)
+	c.Cancel = func() error { killTree(c); return nil } // stop what the command started, too
+	start := time.Now()
+	err := c.Run()
+	r := runResult{Command: command, Duration: time.Since(start).Round(10 * time.Millisecond), Output: out.tail(120), When: start}
+	if ctx.Err() == context.DeadlineExceeded {
+		r.TimedOut, r.ExitCode = true, -1
+	} else if c.ProcessState != nil {
+		r.ExitCode = c.ProcessState.ExitCode()
+	} else if err != nil {
+		r.ExitCode, r.Output = -1, err.Error()
+	}
+	l.mu.Lock()
+	l.lastRun = &r
+	l.mu.Unlock()
+	return r
 }

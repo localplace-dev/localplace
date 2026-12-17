@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -33,7 +34,8 @@ func (s *mcpServer) toolList() []tool {
 			schema: schema([]string{"name", "command"}, map[string][2]string{
 				"name":    {"string", "short lane name: lowercase, digits, dashes (e.g. main, new-checkout)"},
 				"command": {"string", "how to start the app. The lane's port is in $PORT and replaces {port}, e.g. \"npm run dev -- --port {port}\""},
-				"ref":     {"string", "git branch, tag or commit to run (default: the folder as it is now)"},
+				"ref":     {"string", "git branch, tag or commit to start from (default: the folder as it is now, or HEAD with branch)"},
+				"branch":  {"string", "work on this branch (created from ref if new, e.g. lane/fix-a): commits stay on it after the lane stops. Without it a ref is checked out read-only (detached)"},
 				"dir":     {"string", "project folder (default: the folder the agent runs in). With ref: any folder in the repo; the same subfolder is used in the checkout"},
 				"setup":   {"string", "command to run first in the lane's folder, e.g. \"npm install\""},
 				"port":    {"integer", "fixed port (default: a free one)"},
@@ -49,9 +51,33 @@ func (s *mcpServer) toolList() []tool {
 			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}, "lines": {"integer", "how many lines (default 60)"}}),
 			run:    s.toolLaneLogs},
 		{name: "lane_stop",
-			desc:   "Stop a lane, its server and its worktree.",
-			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}}),
+			desc:   "Stop a lane, its server and its checkout. Refuses if the checkout has uncommitted changes, unless discard is true.",
+			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}, "discard": {"boolean", "delete uncommitted changes"}}),
 			run:    s.toolLaneStop},
+		{name: "lane_run",
+			desc: "Run a command in a lane's checkout (tests, build, lint, a script) and get its exit code and output. Edit the lane's files directly at the path lanes shows; use this to run things there.",
+			schema: schema([]string{"name", "command"}, map[string][2]string{
+				"name":    {"string", "lane name"},
+				"command": {"string", "shell command, run in the lane's folder with the lane's $PORT"},
+				"timeout": {"integer", "seconds (default 600)"},
+			}),
+			run: s.toolLaneRun},
+		{name: "lanes_run",
+			desc: "Run the same command in every lane (or the ones named) at the same time, e.g. the test suite, and get a results table. The fast way to compare approaches without doing them one by one.",
+			schema: schema([]string{"command"}, map[string][2]string{
+				"command": {"string", "shell command"},
+				"names":   {"string[]", "lanes to run in (default: all)"},
+				"timeout": {"integer", "seconds per lane (default 600)"},
+			}),
+			run: s.toolLanesRun},
+		{name: "lane_diff",
+			desc:   "What changed in a lane since it started: files and the diff (new files included).",
+			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}, "stat": {"boolean", "only the list of changed files"}}),
+			run:    s.toolLaneDiff},
+		{name: "lane_commit",
+			desc:   "Commit everything changed in a lane to its branch (lanes started with branch).",
+			schema: schema([]string{"name", "message"}, map[string][2]string{"name": {"string", "lane name"}, "message": {"string", "commit message"}}),
+			run:    s.toolLaneCommit},
 		{name: "check",
 			desc: "Load a page from a lane or port and report status, load time, size, title and content type. " +
 				"Set body to see the start of the page.",
@@ -234,8 +260,10 @@ func (l *lane) summary() string {
 		state = fmt.Sprintf("EXITED (%v)", l.exitErr)
 	}
 	src := "folder " + l.workdir
-	if l.Ref != "" {
-		src = "ref " + l.Ref
+	if l.Branch != "" {
+		src = "branch " + l.Branch + ", files at " + l.workdir
+	} else if l.Ref != "" {
+		src = "ref " + l.Ref + " (read-only checkout at " + l.workdir + ")"
 	}
 	return fmt.Sprintf("%s: port %d, %s, %s, up %s", l.Name, l.Port, src, state, time.Since(l.started).Round(time.Second))
 }
@@ -289,14 +317,170 @@ func (s *mcpServer) toolLaneLogs(args json.RawMessage) (string, error) {
 }
 
 func (s *mcpServer) toolLaneStop(args json.RawMessage) (string, error) {
-	a, err := parse[struct{ Name string }](args)
+	a, err := parse[struct {
+		Name    string
+		Discard bool
+	}](args)
 	if err != nil {
 		return "", err
 	}
-	if err := s.lab.stopLane(a.Name); err != nil {
+	kept, err := s.lab.stopLane(a.Name, a.Discard)
+	if err != nil {
 		return "", err
 	}
-	return "Stopped lane " + a.Name + " (server, phone link and worktree).", nil
+	if kept != "" {
+		return "Stopped lane " + a.Name + ". Its checkout had uncommitted changes, so it was kept at " + kept, nil
+	}
+	return "Stopped lane " + a.Name + " (server, phone link and checkout; its branch, if any, keeps its commits).", nil
+}
+
+func (s *mcpServer) laneOrErr(name string) (*lane, error) {
+	if l := s.lab.lane(name); l != nil {
+		return l, nil
+	}
+	return nil, fmt.Errorf("no lane called %q (lanes lists them)", name)
+}
+
+func (r runResult) text(name string) string {
+	state := fmt.Sprintf("exit %d", r.ExitCode)
+	switch {
+	case r.TimedOut:
+		state = "TIMED OUT"
+	case r.ExitCode == 0:
+		state = "passed (exit 0)"
+	}
+	return fmt.Sprintf("lane %s: `%s` %s in %s\n%s", name, r.Command, state, r.Duration, r.Output)
+}
+
+func (s *mcpServer) toolLaneRun(args json.RawMessage) (string, error) {
+	a, err := parse[struct {
+		Name, Command string
+		Timeout       int
+	}](args)
+	if err != nil {
+		return "", err
+	}
+	l, err := s.laneOrErr(a.Name)
+	if err != nil {
+		return "", err
+	}
+	return l.runIn(a.Command, time.Duration(a.Timeout)*time.Second).text(a.Name), nil
+}
+
+func (s *mcpServer) toolLanesRun(args json.RawMessage) (string, error) {
+	a, err := parse[struct {
+		Command string
+		Names   []string
+		Timeout int
+	}](args)
+	if err != nil {
+		return "", err
+	}
+	var ls []*lane
+	if len(a.Names) == 0 {
+		ls = s.lab.laneList()
+	} else {
+		for _, n := range a.Names {
+			l, err := s.laneOrErr(n)
+			if err != nil {
+				return "", err
+			}
+			ls = append(ls, l)
+		}
+	}
+	if len(ls) == 0 {
+		return "", fmt.Errorf("no lanes running (lane_start first)")
+	}
+	res := make([]runResult, len(ls))
+	var wg sync.WaitGroup
+	for i, l := range ls {
+		wg.Add(1)
+		go func() { defer wg.Done(); res[i] = l.runIn(a.Command, time.Duration(a.Timeout)*time.Second) }()
+	}
+	wg.Wait()
+	var b strings.Builder
+	fmt.Fprintf(&b, "`%s` in %d lanes:\n", a.Command, len(ls))
+	for i, l := range ls {
+		r := res[i]
+		st := fmt.Sprintf("exit %d", r.ExitCode)
+		if r.TimedOut {
+			st = "timed out"
+		} else if r.ExitCode == 0 {
+			st = "passed"
+		}
+		fmt.Fprintf(&b, "  %-16s %-10s %s\n", l.Name, st, r.Duration)
+	}
+	for i, l := range ls {
+		fmt.Fprintf(&b, "\n--- %s (last lines) ---\n%s\n", l.Name, tailLines(res[i].Output, 25))
+	}
+	return b.String(), nil
+}
+
+func tailLines(s string, n int) string {
+	ls := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(ls) > n {
+		ls = ls[len(ls)-n:]
+	}
+	return strings.Join(ls, "\n")
+}
+
+func (s *mcpServer) toolLaneDiff(args json.RawMessage) (string, error) {
+	a, err := parse[struct {
+		Name string
+		Stat bool
+	}](args)
+	if err != nil {
+		return "", err
+	}
+	l, err := s.laneOrErr(a.Name)
+	if err != nil {
+		return "", err
+	}
+	if l.worktree == "" || l.base == "" {
+		return "", fmt.Errorf("lane %s runs a folder as is, not a checkout of its own; start it with ref or branch to track changes", a.Name)
+	}
+	// Show new files too: mark them intent-to-add (no content staged).
+	git(l.worktree, "add", "-A", "-N")
+	files, _ := git(l.worktree, "diff", "--stat", l.base)
+	if files == "" {
+		return "No changes in lane " + a.Name + " since it started.", nil
+	}
+	if a.Stat {
+		return files, nil
+	}
+	diff, _ := git(l.worktree, "diff", l.base)
+	if len(diff) > 60000 {
+		diff = diff[:60000] + "\n… (diff truncated; use stat, or lane_run with git diff -- <path>)"
+	}
+	return files + "\n\n" + diff, nil
+}
+
+func (s *mcpServer) toolLaneCommit(args json.RawMessage) (string, error) {
+	a, err := parse[struct{ Name, Message string }](args)
+	if err != nil {
+		return "", err
+	}
+	l, err := s.laneOrErr(a.Name)
+	if err != nil {
+		return "", err
+	}
+	if l.Branch == "" {
+		return "", fmt.Errorf("lane %s isn't on a branch of its own (start it with branch, e.g. lane/%s), so a commit would be lost", a.Name, a.Name)
+	}
+	if strings.TrimSpace(a.Message) == "" {
+		return "", fmt.Errorf("a commit message is required")
+	}
+	if !l.dirty() {
+		return "Nothing to commit in lane " + a.Name + ".", nil
+	}
+	if _, err := git(l.worktree, "add", "-A"); err != nil {
+		return "", err
+	}
+	if _, err := git(l.worktree, "commit", "-q", "-m", a.Message); err != nil {
+		return "", fmt.Errorf("commit failed: %v", err)
+	}
+	head, _ := git(l.worktree, "log", "-1", "--format=%h %s")
+	return fmt.Sprintf("Committed on %s: %s", l.Branch, head), nil
 }
 
 // ------------------------------------------------------------- checking

@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -232,4 +234,77 @@ func TestLookLimitsAndTiles(t *testing.T) {
 	if n := len(tiles(buf.Bytes(), 844)); n != 1 {
 		t.Fatalf("one screen: %d tiles", n)
 	}
+}
+
+// One agent, two branches: edit each lane's files directly, run a command
+// in both at once, diff, commit, and stop without losing anything.
+func TestLaneWorkspace(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	repo := t.TempDir()
+	run(t, repo, "git", "init", "-q", "-b", "main")
+	run(t, repo, "git", "config", "user.email", "t@example.com")
+	run(t, repo, "git", "config", "user.name", "t")
+	os.WriteFile(filepath.Join(repo, "index.html"), []byte("<h1>v1</h1>\n"), 0o644)
+	run(t, repo, "git", "add", ".")
+	run(t, repo, "git", "commit", "-qm", "v1")
+
+	self, _ := os.Executable()
+	t.Setenv("LOCALPLACE_TEST_SERVE", "1")
+	cmd := `"` + self + `"`
+	c := startMCP(t)
+	paths := map[string]string{}
+	for _, name := range []string{"fix-a", "fix-b"} {
+		text, isErr := c.tool("lane_start", map[string]any{"name": name, "branch": "lane/" + name, "dir": repo, "command": cmd})
+		if isErr || !strings.Contains(text, "branch lane/"+name) {
+			t.Fatalf("lane_start %s: %s", name, text)
+		}
+		wt := filepath.Join(os.TempDir(), "localplace-lanes", filepath.Base(repo)+"-"+name)
+		paths[name] = wt
+		// The agent edits the lane's files directly.
+		os.WriteFile(filepath.Join(wt, "index.html"), []byte("<h1>"+name+"</h1>\n"), 0o644)
+		os.WriteFile(filepath.Join(wt, "new-"+name+".txt"), []byte("hi\n"), 0o644)
+	}
+
+	// Same command in both lanes at once: one passes, one fails.
+	test, echo := `grep -q fix-a index.html`, "echo port=$PORT"
+	if runtime.GOOS == "windows" {
+		test, echo = `findstr fix-a index.html`, "echo port=%PORT%"
+	}
+	text, isErr := c.tool("lanes_run", map[string]any{"command": test})
+	if isErr || !regexp.MustCompile(`fix-a\s+passed`).MatchString(text) || !regexp.MustCompile(`fix-b\s+exit 1`).MatchString(text) {
+		t.Fatalf("lanes_run:\n%s", text)
+	}
+	if text, _ := c.tool("lane_run", map[string]any{"name": "fix-b", "command": echo}); !strings.Contains(text, "passed") || !strings.Contains(text, "port=") {
+		t.Fatalf("lane_run: %s", text)
+	}
+	if text, _ := c.tool("lane_diff", map[string]any{"name": "fix-a"}); !strings.Contains(text, "+<h1>fix-a</h1>") || !strings.Contains(text, "new-fix-a.txt") {
+		t.Fatalf("lane_diff: %s", text)
+	}
+	// Uncommitted work blocks lane_stop.
+	if text, isErr := c.tool("lane_stop", map[string]any{"name": "fix-a"}); !isErr || !strings.Contains(text, "uncommitted") {
+		t.Fatalf("lane_stop with changes should refuse: %s", text)
+	}
+	if text, isErr := c.tool("lane_commit", map[string]any{"name": "fix-a", "message": "fix a"}); isErr || !strings.Contains(text, "lane/fix-a") {
+		t.Fatalf("lane_commit: %s", text)
+	}
+	if text, isErr := c.tool("lane_stop", map[string]any{"name": "fix-a"}); isErr {
+		t.Fatalf("lane_stop after commit: %s", text)
+	}
+	// The commit survives the lane, on its branch.
+	out, err := exec.Command("git", "-C", repo, "log", "-1", "--format=%s", "lane/fix-a").Output()
+	if err != nil || strings.TrimSpace(string(out)) != "fix a" {
+		t.Fatalf("branch lane/fix-a after stop: %q %v", out, err)
+	}
+	if _, err := os.Stat(paths["fix-a"]); !os.IsNotExist(err) {
+		t.Fatal("clean checkout should be removed")
+	}
+	// fix-b still has uncommitted work: closing the session keeps it.
+	c.in.Close()
+	time.Sleep(500 * time.Millisecond)
+	if b, err := os.ReadFile(filepath.Join(paths["fix-b"], "index.html")); err != nil || !strings.Contains(string(b), "fix-b") {
+		t.Fatalf("uncommitted work in fix-b was deleted on disconnect: %v", err)
+	}
+	exec.Command("git", "-C", repo, "worktree", "remove", "--force", paths["fix-b"]).Run()
 }
