@@ -132,11 +132,28 @@ func newHandler(cfg config) *handler {
 	return h
 }
 
+// relayedKey marks a request that came in through the team relay.
+type relayedKey struct{}
+
+// serveRelayed serves a request that arrived through the team relay: it is
+// treated like a device on the network (the relay already checked the host's
+// license; pairing and the device cookie still apply) and marked as relayed.
+func (h *handler) serveRelayed(w http.ResponseWriter, r *http.Request) {
+	r.Header.Set(relayHeader, "1")
+	r.RemoteAddr = "127.0.0.1:0"
+	h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), relayedKey{}, true)))
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Only Pro's relay client marks relayed requests, after this point (see
+	// serveRelayed); a browser sending the header itself gets it removed.
+	if r.Context().Value(relayedKey{}) == nil {
+		r.Header.Del(relayHeader)
+	}
 	ip := remoteIP(r)
 	if h.cfg.lanOnly && !isPrivate(ip) {
 		page(w, http.StatusForbidden, "Blocked", "localplace only accepts devices on your local network.")

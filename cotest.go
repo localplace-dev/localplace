@@ -24,6 +24,17 @@ const (
 	actsPerMinute = 10
 )
 
+// teamInvite is filled in by Pro (Company): it opens the lane on the team
+// relay and returns a link for people off your network. teamStop closes it.
+var (
+	teamInvite func(l *lane) (string, error)
+	teamStop   func(l *lane)
+)
+
+// relayHeader marks requests that came through the team relay (set by Pro's
+// relay client, stripped from anything a browser sends).
+const relayHeader = "X-Localplace-Relay"
+
 // tester is one co-tester (a paired device) in one lane.
 type tester struct {
 	Name string
@@ -125,7 +136,7 @@ func (b *lab) serveCotest(w http.ResponseWriter, r *http.Request, l *lane, d *de
 		h.Set("Content-Type", "text/css; charset=utf-8")
 		fmt.Fprint(w, cotestCSS)
 	case rest == "/data":
-		b.cotestData(w, l, p)
+		b.cotestData(w, l, p, r.Header.Get(relayHeader) == "1")
 	case strings.HasPrefix(rest, "/shot/"):
 		n, err := strconv.Atoi(strings.TrimPrefix(rest, "/shot/"))
 		png := l.shot(n)
@@ -144,7 +155,7 @@ func (b *lab) serveCotest(w http.ResponseWriter, r *http.Request, l *lane, d *de
 
 // cotestData is what a co-tester sees: no server output, diffs, paths or
 // commands' output.
-func (b *lab) cotestData(w http.ResponseWriter, l *lane, p *tester) {
+func (b *lab) cotestData(w http.ResponseWriter, l *lane, p *tester, relayed bool) {
 	rec := l.record()
 	pass, fail := 0, 0
 	for _, it := range latest(rec) {
@@ -194,7 +205,7 @@ func (b *lab) cotestData(w http.ResponseWriter, l *lane, p *tester) {
 		"lane": l.Name, "running": l.running(), "pass": pass, "fail": fail,
 		"host": l.verdict(), "picked": picked, "needsWork": needs,
 		"me":     map[string]string{"name": p.Name, "kind": p.Kind, "vote": myVote},
-		"record": items,
+		"record": items, "relayed": relayed,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(out)
@@ -257,6 +268,7 @@ const cotestHTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>Testing %[1]s</title><link rel="stylesheet" href="/__localplace/test/app.css"></head>
 <body><main>
 <header><p class="eyebrow">Testing with localplace</p><h1>%[1]s</h1><p id="status" class="muted"></p>
+<p id="relay" class="small note" hidden>You're connected through localplace's relay: encrypted on the way, but not end-to-end. The relay keeps nothing.</p>
 <a class="btn" href="/" target="_blank" rel="noopener">Open the app</a></header>
 <section id="who"><label for="name">Your name, so the team knows who said what</label>
 <div class="row"><input id="name" maxlength="40" autocomplete="nickname" placeholder="Alex"><button id="save" type="button">Save</button></div></section>
@@ -290,7 +302,7 @@ ol{list-style:none;margin:0;padding:0}li{padding:10px 0;border-top:1px solid var
 .ok{color:var(--ok)}.bad{color:var(--bad)}.mark{font-weight:700;margin-right:4px}
 .meta{display:block;color:var(--muted);font-size:13px;margin-top:2px;word-break:break-word}.meta a{color:var(--acc);cursor:pointer}
 li img{display:block;width:100%;margin-top:8px;border-radius:8px;border:1px solid var(--line)}
-.muted{color:var(--muted)}.small{font-size:13px}.foot{text-align:center;margin:14px 0}#said{min-height:18px;margin:8px 0 0}`
+.note{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0 0}.muted{color:var(--muted)}.small{font-size:13px}.foot{text-align:center;margin:14px 0}#said{min-height:18px;margin:8px 0 0}`
 
 const cotestJS = `(function(){
 var $=function(i){return document.getElementById(i)},base='/__localplace/test',lastRec='',shown={},nameSet=false;
@@ -316,7 +328,7 @@ if(it.shot){m.append(' · ');var s=el('a','',shown[it.n]?'hide screenshot':'see 
 li.append(m);if(it.shot&&shown[it.n]){var img=el('img');img.alt='The page as the agent checked it';img.src=base+'/shot/'+it.n;li.append(img)}ol.append(li)})}
 function show(d){var bits=[];bits.push(d.pass+d.fail?(d.fail?d.fail+' failing':d.pass+' passing'):'not tested yet');
 if(d.host)bits.push('host: '+(d.host==='picked'?'picked':'needs work'));if(d.picked+d.needsWork)bits.push(d.picked+' looks good · '+d.needsWork+' needs work');
-$('status').textContent=bits.join(' · ');
+$('status').textContent=bits.join(' · ');$('relay').hidden=!d.relayed;
 if(!nameSet){nameSet=true;if(d.me.name)$('name').value=d.me.name;$('name').placeholder=d.me.kind?'Alex (your '+d.me.kind+')':'Alex'}
 $('pick').className=d.me.vote==='picked'?'on':'';$('nope').className=d.me.vote==='needs work'?'on':'';rec(d)}
 function tick(){fetch(base+'/data').then(function(r){if(!r.ok)throw 0;return r.json()}).then(show).catch(function(){$('status').textContent='This lane has stopped.'})}

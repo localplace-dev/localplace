@@ -97,18 +97,25 @@ func TestCotesting(t *testing.T) {
 	}
 
 	// What a co-tester can see: results and notes, never command output.
-	res, _ = tester.Get(base + cotestPath + "/data")
+	// A browser on the network can't claim it came through the team relay.
+	spoof, _ := http.NewRequest("GET", base+cotestPath+"/data", nil)
+	spoof.Header.Set(relayHeader, "1")
+	res, _ = tester.Do(spoof)
 	raw, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if strings.Contains(string(raw), "SECRET123") || strings.Contains(string(raw), repo) || strings.Contains(string(raw), `"logs"`) {
 		t.Fatalf("co-test data leaks host-only things:\n%s", raw)
 	}
 	var d struct {
-		Fail   int
-		Picked int
-		Me     struct{ Name, Vote string }
+		Fail    int
+		Picked  int
+		Relayed bool
+		Me      struct{ Name, Vote string }
 	}
 	json.Unmarshal(raw, &d)
+	if d.Relayed {
+		t.Fatal("a spoofed relay header must not mark the request as relayed")
+	}
 	if d.Fail != 1 || d.Picked != 1 || d.Me.Name != "Alex" || d.Me.Vote != "picked" {
 		t.Fatalf("co-test data: %s", raw)
 	}

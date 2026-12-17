@@ -62,6 +62,7 @@ type lane struct {
 	rec      []iteration // test record: memory only (record.go)
 	shots    map[int][]byte
 	people   map[string]*tester // co-testers by device id (cotest.go)
+	teamLink string             // the team relay link while it's open (Pro, Company)
 	seq      int
 	started  time.Time
 	exited   chan struct{}

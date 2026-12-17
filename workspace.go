@@ -145,6 +145,26 @@ func (w *workspace) act(rw http.ResponseWriter, r *http.Request, name string) {
 	case "needs-work":
 		l.add(iteration{Kind: "verdict", What: "needs work", OK: false, By: "you"})
 		w.lab.tell(fmt.Sprintf("marked lane %s as needs work", name))
+	case "team-invite":
+		if teamInvite == nil {
+			http.Error(rw, "Inviting people off your network is part of localplace Pro Company plans.", http.StatusPaymentRequired)
+			return
+		}
+		link, err := teamInvite(l)
+		if err != nil {
+			http.Error(rw, err.Error(), http.StatusBadRequest)
+			return
+		}
+		l.mu.Lock()
+		l.teamLink = link
+		l.mu.Unlock()
+	case "team-stop":
+		if teamStop != nil {
+			teamStop(l)
+		}
+		l.mu.Lock()
+		l.teamLink = ""
+		l.mu.Unlock()
 	case "rerun":
 		l.mu.Lock()
 		last := l.lastRun
@@ -217,13 +237,22 @@ func (w *workspace) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		w.act(rw, r, strings.TrimSuffix(strings.TrimPrefix(p, "/ws/panel/"), "/act"))
 	case strings.HasPrefix(p, "/ws/panel/") && strings.HasSuffix(p, "/invite.svg"):
 		l := w.lab.lane(strings.TrimSuffix(strings.TrimPrefix(p, "/ws/panel/"), "/invite.svg"))
-		if l == nil || l.inviteLink() == "" {
+		link := ""
+		if l != nil {
+			link = l.inviteLink()
+			if r.URL.Query().Get("team") == "1" {
+				l.mu.Lock()
+				link = l.teamLink
+				l.mu.Unlock()
+			}
+		}
+		if link == "" {
 			http.NotFound(rw, r)
 			return
 		}
 		rw.Header().Set("Content-Type", "image/svg+xml")
 		rw.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-		fmt.Fprint(rw, qrSVG(l.inviteLink()))
+		fmt.Fprint(rw, qrSVG(link))
 	case strings.HasPrefix(p, "/ws/panel/") && strings.Contains(p, "/shot/"):
 		w.serveShot(rw, strings.TrimPrefix(p, "/ws/panel/"))
 	case strings.HasPrefix(p, "/ws/panel/") && strings.HasSuffix(p, "/data"):
@@ -300,12 +329,13 @@ func (w *workspace) panelData(rw http.ResponseWriter, name string) {
 			"shot": it.Shot, "detail": it.Detail, "rev": it.Rev, "when": it.When.UnixMilli()})
 	}
 	d := map[string]any{
-		"testers": l.testers(), "tally": tallyText(l.tally()), "invite": l.inviteLink(),
+		"testers": l.testers(), "tally": tallyText(l.tally()), "invite": l.inviteLink(), "teamAvailable": teamInvite != nil,
 		"name": l.Name, "branch": l.Branch, "ref": l.Ref, "path": l.workdir, "port": l.Port,
 		"running": l.running(), "files": files, "logs": l.logs.tail(80), "change": l.diffSize(),
 		"pass": pass, "fail": fail, "verdict": l.verdict(), "record": items,
 	}
 	l.mu.Lock()
+	d["teamLink"] = l.teamLink
 	if r := l.lastRun; r != nil {
 		d["lastRun"] = map[string]any{"command": r.Command, "exit": r.ExitCode, "timedOut": r.TimedOut,
 			"took": r.Duration.Round(10 * time.Millisecond).String(), "when": r.When.UnixMilli(), "output": tailLines(r.Output, 40)}
@@ -328,7 +358,9 @@ const panelHTML = `<!doctype html><html><head><meta charset="utf-8"><title>%[1]s
 <div class="actions"><button id="send" type="button">Send note</button><button id="pick" type="button">Pick this one</button><button id="nope" type="button" title="Needs work">Needs work</button></div>
 <div id="said" class="small muted" role="status"></div></section>
 <section><div class="row"><h2 class="grow">Testers</h2><span id="tally" class="small muted"></span><button id="invite" type="button" class="small-btn">Invite a tester</button></div>
-<div id="inv" hidden><img id="qr" alt="QR code: scan to test this lane"><p class="small muted">Scan on a phone on this network. They'll see this lane's app and test results (never your server output or files), and can leave notes and votes.</p><code id="invlink" class="small"></code></div>
+<div id="inv" hidden><p class="small inv-h">On your network</p><img id="qr" alt="QR code: scan to test this lane"><p class="small muted">Scan on a phone on this network. They'll see this lane's app and test results (never your server output or files), and can leave notes and votes.</p><code id="invlink" class="small"></code>
+<button id="team" type="button" class="small-btn">Invite someone off your network</button>
+<div id="teambox" hidden><p class="small inv-h">Off your network · through localplace's relay</p><img id="tqr" alt="QR code: test this lane from anywhere"><p class="small warn">Through localplace's relay: encrypted on the way, but not end-to-end. The relay keeps nothing. Anyone with this link can pair, so share it only with people you trust.</p><code id="teamlink" class="small"></code><button id="teamstop" type="button" class="small-btn">Stop the link</button></div></div>
 <ul id="people" class="small"></ul></section>
 <section><h2>Test record</h2><ol id="rec"></ol></section>
 <details id="d-files"><summary>Changes <span id="change" class="muted"></span></summary><pre id="files"></pre></details>
@@ -355,7 +387,7 @@ button{font:600 12.5px/1 inherit;font-family:inherit;height:30px;padding:0 10px;
 .small-btn{height:26px;margin:4px 0 6px}.grow{flex:1;margin:0}
 #inv img{display:block;width:180px;height:180px;margin:8px auto;background:#fff;border-radius:8px;padding:6px}#inv code{display:block;word-break:break-all;color:var(--muted)}
 #people{list-style:none;margin:4px 0 0;padding:0}#people li{display:flex;justify-content:space-between;padding:3px 0;color:var(--fg)}
-.who.team{color:#e3b341}
+.who.team{color:#e3b341}.inv-h{margin:10px 0 0;font-weight:700;color:var(--fg)}#team{margin-top:10px}.warn{color:#e3b341}#tqr{display:block;width:180px;height:180px;margin:8px auto;background:#fff;border-radius:8px;padding:6px}#teambox code{display:block;word-break:break-all;color:var(--muted)}
 #said{min-height:16px;margin-top:6px}
 ol{margin:0;padding:0;list-style:none}
 ol li{padding:7px 0;border-top:1px solid var(--line)}ol li:first-child{border-top:0}
@@ -373,7 +405,7 @@ pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-word;font:11.5px/1.45 u
 
 const panelJS = `(function(){
 var lane=document.body.dataset.lane,t=new URLSearchParams(location.search).get('t'),$=function(i){return document.getElementById(i)};
-var base='/ws/panel/'+encodeURIComponent(lane),q='?t='+encodeURIComponent(t),lastRec='',shown={};
+var base='/ws/panel/'+encodeURIComponent(lane),q='?t='+encodeURIComponent(t),lastRec='',shown={},teamShown='';
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function ago(ms){var s=Math.max(0,Math.round((Date.now()-ms)/1000));return s<60?s+'s ago':s<3600?Math.floor(s/60)+'m ago':Math.floor(s/3600)+'h ago'}
 function act(action,text){return fetch(base+'/act'+q,{method:'POST',headers:{'Content-Type':'application/json','X-Localplace':'1'},body:JSON.stringify({action:action,text:text||''})})
@@ -386,6 +418,9 @@ $('note').addEventListener('input',function(){say('')});
 $('pick').onclick=function(){act('pick').then(function(){say('Picked. The agent sees it on its next step.')},function(){say('Couldn\'t send.')})};
 $('nope').onclick=function(){act('needs-work').then(function(){say('Marked as needs work. Add a note to say why.');$('note').focus()},function(){say('Couldn\'t send.')})};
 $('invite').onclick=function(){var v=$('inv');v.hidden=!v.hidden;if(!v.hidden&&!$('qr').src)$('qr').src=base+'/invite.svg'+q;$('invite').textContent=v.hidden?'Invite a tester':'Hide'};
+$('team').onclick=function(){$('team').disabled=true;fetch(base+'/act'+q,{method:'POST',headers:{'Content-Type':'application/json','X-Localplace':'1'},body:JSON.stringify({action:'team-invite'})})
+.then(function(r){return r.ok?null:r.text()}).then(function(err){$('team').disabled=false;if(err){say(err.trim());return}teamShown='';tick()},function(){$('team').disabled=false;say('Couldn\'t open the link.')})};
+$('teamstop').onclick=function(){act('team-stop').then(function(){say('Link stopped. People who joined through it can\'t reach this lane anymore.')})};
 $('rerun').onclick=function(){act('rerun').then(function(){say('Running again…')},function(){say('Nothing to run again yet.')})};
 function record(d){var sig=JSON.stringify(d.record);if(sig===lastRec){upd();return}lastRec=sig;var ol=$('rec');ol.textContent='';
 if(!d.record.length){ol.append(el('li','muted','Nothing yet. Tests, page checks and notes show up here.'));return}
@@ -404,6 +439,8 @@ ol.append(li)})}
 function upd(){document.querySelectorAll('.ago').forEach(function(e){e.textContent=ago(+e.dataset.when)})}
 function show(d){$('dot').className='dot'+(d.running?'':' off');
 $('tally').textContent=d.tally||'';$('invlink').textContent=d.invite||'';
+$('team').hidden=!!d.teamLink;$('team').textContent=d.teamAvailable?'Invite someone off your network':'Invite someone off your network (Company)';
+$('teambox').hidden=!d.teamLink;$('teamlink').textContent=d.teamLink||'';if(d.teamLink&&teamShown!==d.teamLink){teamShown=d.teamLink;$('tqr').src=base+'/invite.svg'+q+'&team=1&v='+encodeURIComponent(d.teamLink.slice(-8))}
 var pl=$('people');pl.textContent='';(d.testers||[]).forEach(function(p){var li=el('li');li.append(el('span','',p.name),el('span','muted',ago(p.when)));pl.append(li)});
 if(!(d.testers||[]).length)pl.append(el('li','muted','No one else is testing this lane yet.'));
 var tests=$('tests');if(d.pass+d.fail===0){tests.textContent='not tested';tests.className='pill'}else if(d.fail){tests.textContent=d.fail+' failing';tests.className='pill bad'}else{tests.textContent=d.pass+' passing';tests.className='pill ok'}
