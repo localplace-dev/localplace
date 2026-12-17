@@ -356,3 +356,5 @@ body { background: transparent; }
 .video-frame video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
 .stand { font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; color: var(--fg); margin: 20px 0 0; text-wrap: balance; }
 @media (max-width: 640px) { .stand { font-size: 22px; } }
+.who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 22px; }
+.who-chip { font-size: 13.5px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
