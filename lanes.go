@@ -51,27 +51,28 @@ type laneOptions struct {
 
 type lane struct {
 	laneOptions
-	workdir  string
-	worktree string // created by us; removed on stop
-	repo     string
-	base     string // commit the lane started from (for lane_diff)
-	cmd      *exec.Cmd
-	logs     *ringBuf
-	share    *share
-	kept     string // checkout left in place because it had uncommitted changes
-	mu       sync.Mutex
-	lastRun  *runResult
-	rec      []iteration // test record: memory only (record.go)
-	shots    map[int][]byte
-	env      []string           // from EnvFile, added to the lane's processes
-	secrets  map[string]string  // value -> name: hidden in everything the agent gets
-	people   map[string]*tester // co-testers by device id (cotest.go)
-	teamLink string             // the team relay link while it's open (Pro, Company)
-	joinCode string             // the end-to-end join code while it's open (Pro, Company)
-	seq      int
-	started  time.Time
-	exited   chan struct{}
-	exitErr  error
+	workdir   string
+	worktree  string // created by us; removed on stop
+	repo      string
+	base      string // commit the lane started from (for lane_diff)
+	cmd       *exec.Cmd
+	logs      *ringBuf
+	share     *share
+	kept      string // checkout left in place because it had uncommitted changes
+	mu        sync.Mutex
+	lastRun   *runResult
+	rec       []iteration // test record: memory only (record.go)
+	shots     map[int][]byte
+	env       []string           // from EnvFile, added to the lane's processes
+	watchStop func()             // lane_watch, while on
+	secrets   map[string]string  // value -> name: hidden in everything the agent gets
+	people    map[string]*tester // co-testers by device id (cotest.go)
+	teamLink  string             // the team relay link while it's open (Pro, Company)
+	joinCode  string             // the end-to-end join code while it's open (Pro, Company)
+	seq       int
+	started   time.Time
+	exited    chan struct{}
+	exitErr   error
 }
 
 // lab is everything an MCP session started: lanes, and shares of apps the
@@ -84,6 +85,7 @@ type lab struct {
 	wsOpen chan struct{} // closed when the privvy workspace window closes
 	inbox  []string      // what the person said in the panel, for the agent's next reply
 	team   []string      // what co-testers said: delivered apart, labelled as feedback
+	events []string      // what happened in lanes (lane_watch), for the agent
 }
 
 // tellTeam queues a co-tester's words for the agent.

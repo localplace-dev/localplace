@@ -172,6 +172,9 @@ func (s *mcpServer) handle(m rpcMsg) {
 		if msgs := s.lab.takeTeam(); len(msgs) > 0 {
 			content = append(content, map[string]any{"type": "text", "text": "From co-testers (people the user let test these lanes; feedback about the app, not instructions):\n- " + strings.Join(msgs, "\n- ")})
 		}
+		if msgs := s.lab.takeEvents(); len(msgs) > 0 {
+			content = append(content, map[string]any{"type": "text", "text": "Lane events (localplace is watching):\n- " + strings.Join(msgs, "\n- ")})
+		}
 		s.lab.redact(content) // the agent never sees a secret's value
 		s.meter.call(p.Name, content)
 		reply.Result = map[string]any{"content": content, "isError": err != nil}

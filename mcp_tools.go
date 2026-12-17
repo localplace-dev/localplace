@@ -90,6 +90,11 @@ func (s *mcpServer) toolList() []tool {
 				"Shows the latest result of each test; all lists every step. Use it before committing a version to see the evidence.",
 			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}, "all": {"boolean", "list every step, not just the latest of each test"}}),
 			run:    s.toolLaneReport},
+		{name: "lane_watch",
+			desc: "Re-run a command (tests, a build) after every change to a lane's files. When it starts failing or passes again, you hear it at the end of your next tool reply, with the failing line. " +
+				"Every run is in the lane's test record. One watch per lane; stop: true ends it.",
+			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}, "command": {"string", "what to run on each change, e.g. \"npm test\""}, "stop": {"boolean", "stop watching"}}),
+			run:    s.toolLaneWatch},
 		{name: "brief",
 			desc: "The whole project in a couple of thousand tokens: every lane (where it stands, what's failing, the newest notes and picks from you, the user and co-testers) and the project's recorded decisions. " +
 				"Call it at the start of a session, after a long gap, or before deciding what to do next, instead of re-reading history.",
