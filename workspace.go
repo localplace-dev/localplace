@@ -253,6 +253,8 @@ func (w *workspace) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		w.state(rw)
 	case p == "/ws/dash":
 		w.dash(rw)
+	case p == "/ws/compare" || strings.HasPrefix(p, "/ws/compare/") || p == "/ws/compare.js" || p == "/ws/compare.css":
+		w.serveCompare(rw, r, p)
 	case p == "/ws/panel.js":
 		rw.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		fmt.Fprint(rw, panelJS)
@@ -308,6 +310,9 @@ type wsTab struct {
 
 func (w *workspace) state(rw http.ResponseWriter) {
 	tabs := []wsTab{}
+	if len(w.lab.laneList()) > 0 {
+		tabs = append(tabs, w.compareTabEntry()) // first: every lane side by side, and the merge
+	}
 	for _, l := range w.lab.laneList() {
 		tabs = append(tabs, wsTab{
 			Name: l.Name, URL: fmt.Sprintf("http://localhost:%d/", l.Port),
@@ -446,7 +451,7 @@ $('send').onclick=function(){var v=$('note').value.trim();if(!v){say('Write a no
 act('note',v).then(function(){$('note').value='';say('Sent. The agent sees it on its next step.')},function(){say('Couldn\'t send: the lane may have stopped.')})};
 $('note').addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();$('send').click()}});
 $('note').addEventListener('input',function(){say('')});
-$('pick').onclick=function(){act('pick').then(function(){say('Picked. The agent sees it on its next step.')},function(){say('Couldn\'t send.')})};
+$('pick').onclick=function(){act('pick').then(function(){say('Picked. The agent sees it on its next step. Merge it from the All lanes tab.')},function(){say('Couldn\'t send.')})};
 $('nope').onclick=function(){act('needs-work').then(function(){say('Marked as needs work. Add a note to say why.');$('note').focus()},function(){say('Couldn\'t send.')})};
 $('invite').onclick=function(){var v=$('inv');v.hidden=!v.hidden;if(!v.hidden&&!$('qr').src)$('qr').src=base+'/invite.svg'+q;$('invite').textContent=v.hidden?'Invite a tester':'Hide'};
 $('team').onclick=function(){$('team').disabled=true;fetch(base+'/act'+q,{method:'POST',headers:{'Content-Type':'application/json','X-Localplace':'1'},body:JSON.stringify({action:'team-invite'})})
@@ -465,6 +470,7 @@ if(it.kind==='note'){li.append(el('span','who '+(team?'team':it.by==='you'?'you'
 else if(it.kind==='vote'){li.append(el('span','who team',tname),el('span',it.ok?'ok':'bad','voted: '+(it.what==='picked'?'looks good':'needs work')))}
 else if(it.kind==='verdict'){li.append(el('span','who you','YOU'),el('span',it.ok?'ok':'bad',it.what==='picked'?'Picked this version':'Needs work'))}
 else if(it.kind==='commit'){li.append(el('span','who agent','COMMIT'),el('span','',it.what))}
+else if(it.kind==='merge'){li.append(el('span','who you','YOU'),el('span','ok',it.what.charAt(0).toUpperCase()+it.what.slice(1)))}
 else{li.append(el('span','mark '+(it.ok?'ok':'bad'),it.ok?'✓':'✗'),el('span','',it.kind+' '+it.what))}
 var m=el('span','meta');var bits=[];if(it.detail)bits.push(it.detail);if(it.rev)bits.push('@'+it.rev);
 m.append(bits.join(' · ')+(bits.length?' · ':''));var a=el('span','ago',ago(it.when));a.dataset.when=it.when;m.append(a);

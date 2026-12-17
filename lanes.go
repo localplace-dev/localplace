@@ -69,6 +69,7 @@ type lane struct {
 	people    map[string]*tester // co-testers by device id (cotest.go)
 	teamLink  string             // the team relay link while it's open (Pro, Company)
 	joinCode  string             // the end-to-end join code while it's open (Pro, Company)
+	merged    string             // set once the person merged it or opened a PR (merge.go)
 	seq       int
 	started   time.Time
 	exited    chan struct{}
