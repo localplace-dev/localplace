@@ -1,0 +1,12 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 17px/1.5 system-ui, sans-serif; color: #1d1b16; background: #faf7f0; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; }
+.logo { height: 40px; }
+nav a { margin-left: 16px; color: inherit; }
+main { padding: 0 20px 40px; max-width: 720px; margin: 0 auto; }
+.hero h1 { font-size: 34px; line-height: 1.15; margin: 24px 0 8px; }
+.promo { width: 640px; margin-top: 20px; padding: 14px 18px; background: #2f5d50; color: #fff; border-radius: 10px; }
+.beans { list-style: none; padding: 0; }
+.beans li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #e4ddcc; }
+.beans span { flex: 1; }
+.add { width: 18px; height: 18px; padding: 0; font-size: 12px; line-height: 1; border: 1px solid #2f5d50; background: #fff; border-radius: 4px; }

@@ -1,0 +1,54 @@
+#!/bin/bash
+# run.sh plain|localplace [model] — one benchmark run.
+# Copies the fixture, serves it, gives Claude Code the same task, then grades
+# the result with grade.sh. Writes results/<mode>-<time>.json.
+set -u
+mode="$1"; model="${2:-claude-sonnet-5-5}"
+here="$(cd "$(dirname "$0")" && pwd)"
+CLAUDE="${CLAUDE:-claude}"
+LP="${LOCALPLACE_BIN:-localplace}"
+export LOCALPLACE_PRIVVY="${LOCALPLACE_PRIVVY:-/Applications/privvy.app/Contents/MacOS/privvy}"
+stamp=$(date +%Y%m%d-%H%M%S)
+work=$(mktemp -d)/site; cp -R "$here/fixture" "$work"
+port=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
+python3 -m http.server "$port" --bind 127.0.0.1 --directory "$work" >/dev/null 2>&1 &
+srv=$!; trap 'kill $srv 2>/dev/null' EXIT; sleep 1
+
+task="The website in this folder is being served at http://localhost:$port/ (a static server; edit the files and reload).
+Check the home page the way a visitor would, at phone size (390x844) and desktop size (1280x800).
+Find every problem a visitor would hit: layout that doesn't fit, console errors, things that fail to load, controls too small to tap.
+Fix them in the files, then confirm in a rendered page that they are fixed. Finish with a short list of what you fixed."
+
+home=$(mktemp -d)
+cfg="$home/mcp.json"
+if [ "$mode" = localplace ]; then
+  printf '{"mcpServers":{"localplace":{"command":"%s","args":["mcp"],"env":{"LOCALPLACE_HOME":"%s","LOCALPLACE_PRIVVY":"%s"}}}}' "$LP" "$home" "$LOCALPLACE_PRIVVY" > "$cfg"
+  tools="Read Edit Write Glob Grep Bash mcp__localplace"
+else
+  echo '{"mcpServers":{}}' > "$cfg"
+  tools="Read Edit Write Glob Grep Bash"
+fi
+mkdir -p "$here/results"
+cd "$work"
+start=$(date +%s)
+"$CLAUDE" -p "$task" --model "$model" --output-format json \
+  --mcp-config "$cfg" --strict-mcp-config --setting-sources project \
+  --allowedTools $tools --permission-mode acceptEdits \
+  --no-session-persistence --max-budget-usd "${BUDGET:-4}" > "$home/claude.json" 2> "$home/claude.err"
+secs=$(( $(date +%s) - start ))
+if grep -q '"is_error":true' "$home/claude.json" || ! grep -q '"num_turns"' "$home/claude.json"; then
+  echo "Claude Code did not run: $(head -c 300 "$home/claude.json") $(head -c 300 "$home/claude.err")" >&2
+  exit 1
+fi
+grade=$("$here/grade.sh" "http://127.0.0.1:$port/")
+python3 -I - "$home/claude.json" "$mode" "$model" "$secs" "$grade" "$home/savings.jsonl" > "$here/results/$mode-$stamp.json" <<'PY'
+import json,sys,os
+c=json.load(open(sys.argv[1])); u=c.get("usage",{})
+sav=[json.loads(l) for l in open(sys.argv[6])] if os.path.exists(sys.argv[6]) else []
+print(json.dumps({"mode":sys.argv[2],"model":sys.argv[3],"seconds":int(sys.argv[4]),
+ "turns":c.get("num_turns"),"cost_usd":c.get("total_cost_usd"),
+ "input":u.get("input_tokens"),"cache_read":u.get("cache_read_input_tokens"),
+ "cache_write":u.get("cache_creation_input_tokens"),"output":u.get("output_tokens"),
+ "grade":json.loads(sys.argv[5]),"answer":c.get("result","")[-1500:],"localplace_savings":sav},indent=1))
+PY
+cat "$here/results/$mode-$stamp.json" | python3 -c 'import json,sys;r=json.load(sys.stdin);print(r["mode"],"turns",r["turns"],"cost",r["cost_usd"],"cache_read",r["cache_read"],"left",r["grade"]["problems"],"secs",r["seconds"])'
