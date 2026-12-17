@@ -137,6 +137,18 @@ func (w *workspace) panelData(rw http.ResponseWriter, name string) {
 		"running": l.running(), "git": status, "logs": l.logs.tail(80),
 		"up": time.Since(l.started).Round(time.Second).String(),
 	}
+	rec := l.record()
+	if len(rec) > 60 {
+		rec = rec[len(rec)-60:]
+	}
+	items := make([]map[string]any, 0, len(rec))
+	for i := len(rec) - 1; i >= 0; i-- { // newest first
+		it := rec[i]
+		items = append(items, map[string]any{"n": it.N, "kind": it.Kind, "what": it.What, "ok": it.OK,
+			"detail": it.Detail, "rev": it.Rev, "ago": time.Since(it.When).Round(time.Second).String()})
+	}
+	d["record"] = items
+	d["change"] = l.diffSize()
 	l.mu.Lock()
 	if r := l.lastRun; r != nil {
 		d["lastRun"] = map[string]any{"command": r.Command, "exit": r.ExitCode, "timedOut": r.TimedOut,
@@ -151,7 +163,8 @@ const panelHTML = `<!doctype html><html><head><meta charset="utf-8"><title>%[1]s
 <link rel="stylesheet" href="/ws/panel.css?t=TOKEN"></head>
 <body data-lane="%[1]s"><header><b id="name">%[1]s</b> <span id="state" class="pill">…</span></header>
 <section><h2>Branch</h2><div id="branch" class="mono"></div><div id="path" class="mono muted small"></div></section>
-<section><h2>Changes</h2><pre id="git"></pre></section>
+<section><h2>Changes <span id="change" class="muted small"></span></h2><pre id="git"></pre></section>
+<section><h2>Test record</h2><div class="muted small">Kept here only. Gone when the lane stops.</div><ol id="rec"></ol></section>
 <section><h2>Last command</h2><div id="runhead" class="small"></div><pre id="run"></pre></section>
 <section><h2>Server output</h2><pre id="logs"></pre></section>
 <script src="/ws/panel.js?t=TOKEN"></script></body></html>`
@@ -162,12 +175,16 @@ header{position:sticky;top:0;background:var(--bg);padding:12px 14px;border-botto
 header b{font-size:15px}section{padding:10px 14px;border-bottom:1px solid var(--line)}h2{margin:0 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
 pre{margin:0;white-space:pre-wrap;word-break:break-word;font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#cfd6e4;max-height:260px;overflow:auto}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace}.muted{color:var(--muted)}.small{font-size:11.5px}
+ol{margin:6px 0 0;padding:0;list-style:none;max-height:300px;overflow:auto}ol li{padding:4px 0;border-top:1px solid var(--line);font-size:11.5px}ol li .k{display:inline-block;min-width:46px;color:var(--muted)}ol li .d{display:block;color:var(--muted);word-break:break-word}
 .pill{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line)}.ok{color:var(--ok);border-color:var(--ok)}.bad{color:var(--bad);border-color:var(--bad)}`
 
 const panelJS = `(function(){var lane=document.body.dataset.lane,t=new URLSearchParams(location.search).get('t'),$=function(i){return document.getElementById(i)};
 function show(d){$('state').textContent=d.running?'running · up '+d.up:'stopped';$('state').className='pill '+(d.running?'ok':'bad');
 $('branch').textContent=d.branch||(d.ref?d.ref+' (read-only)':'folder as is');$('path').textContent=d.path+'  ·  localhost:'+d.port;
-$('git').textContent=d.git||'(not a checkout of its own)';
+$('git').textContent=d.git||'(not a checkout of its own)';$('change').textContent=d.change?'· '+d.change:'';
+var ol=$('rec');ol.textContent='';(d.record||[]).forEach(function(it){var li=document.createElement('li'),k=document.createElement('span'),m=document.createElement('b'),w=document.createElement('span'),dd=document.createElement('span');
+k.className='k';k.textContent='#'+it.n+' '+it.kind;m.textContent=it.kind==='note'||it.kind==='commit'?'':(it.ok?'✓ ':'✗ ');m.className=it.ok?'ok':'bad';w.textContent=it.what;dd.className='d';dd.textContent=(it.detail?it.detail+' · ':'')+(it.rev?'@'+it.rev+' · ':'')+it.ago+' ago';
+li.append(k,m,w,dd);ol.append(li)});if(!(d.record||[]).length){var e=document.createElement('li');e.className='muted';e.textContent='Nothing tested yet';ol.append(e)}
 if(d.lastRun){var r=d.lastRun;$('runhead').textContent=r.command+' · '+(r.timedOut?'timed out':r.exit===0?'passed':'exit '+r.exit)+' · '+r.took+' · '+r.ago+' ago';$('runhead').className='small '+(r.exit===0?'ok':'bad');$('run').textContent=r.output}
 else{$('runhead').textContent='Nothing run yet';$('run').textContent=''}
 var lg=$('logs'),atEnd=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-4;lg.textContent=d.logs;if(atEnd)lg.scrollTop=lg.scrollHeight}

@@ -143,6 +143,9 @@ func (s *mcpServer) toolLook(args json.RawMessage) ([]map[string]any, error) {
 	var out []map[string]any
 	for _, sh := range shots {
 		s.meter.did("look", 1, int64(sh.repBytes))
+		if l := s.lab.lane(strings.TrimPrefix(sh.what, "lane ")); l != nil && strings.HasPrefix(sh.what, "lane ") {
+			l.note("look", path+" "+sh.size.name, sh.clean(), 0, sh.problems())
+		}
 		if sh.png != nil {
 			s.meter.readImage("look", sh.png)
 		}
@@ -261,4 +264,41 @@ func tiles(pngData []byte, screenH int) [][]byte {
 		out = append(out, buf.Bytes())
 	}
 	return out
+}
+
+// clean reports whether the page loaded with nothing wrong found.
+func (sh lookShot) clean() bool {
+	r := sh.rep
+	return sh.err == nil && r.LoadError == "" && len(r.Errors)+len(r.Failed)+len(r.Issues) == 0
+}
+
+// problems is a one-line count of what look found, for the test record.
+func (sh lookShot) problems() string {
+	if sh.err != nil {
+		return clip(sh.err.Error(), 120)
+	}
+	r := sh.rep
+	var parts []string
+	add := func(n int, what string) {
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, what))
+		}
+	}
+	add(len(r.Errors), "console errors")
+	add(len(r.Failed), "failed loads")
+	add(len(r.Issues), "layout problems")
+	if r.LoadError != "" {
+		parts = append(parts, "load error")
+	}
+	if len(parts) == 0 {
+		return fmt.Sprintf("HTTP %d, clean", r.Status)
+	}
+	first := ""
+	for _, l := range [][]string{r.Errors, r.Failed, r.Issues} {
+		if len(l) > 0 {
+			first = clip(l[0], 90)
+			break
+		}
+	}
+	return strings.Join(parts, ", ") + "; first: " + first
 }

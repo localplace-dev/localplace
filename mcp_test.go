@@ -287,7 +287,16 @@ func TestLaneWorkspace(t *testing.T) {
 	if text, isErr := c.tool("lane_stop", map[string]any{"name": "fix-a"}); !isErr || !strings.Contains(text, "uncommitted") {
 		t.Fatalf("lane_stop with changes should refuse: %s", text)
 	}
-	if text, isErr := c.tool("lane_commit", map[string]any{"name": "fix-a", "message": "fix a"}); isErr || !strings.Contains(text, "lane/fix-a") {
+	// The test record: every run is kept per lane, with notes, until the lane stops.
+	c.tool("lane_note", map[string]any{"name": "fix-b", "text": "tried a shorter heading; test still wants fix-a"})
+	if text, _ := c.tool("lane_report", map[string]any{"name": "fix-b"}); !strings.Contains(text, "FAIL run") || !strings.Contains(text, "ok   run") ||
+		!strings.Contains(text, "shorter heading") || !strings.Contains(text, "2 files, +") {
+		t.Fatalf("lane_report:\n%s", text)
+	}
+	if text, _ := c.tool("lanes_report", map[string]any{}); !regexp.MustCompile(`fix-a\s+1\s+1\s+0`).MatchString(text) || !strings.Contains(text, "fix-b #1   FAIL run") {
+		t.Fatalf("lanes_report:\n%s", text)
+	}
+	if text, isErr := c.tool("lane_commit", map[string]any{"name": "fix-a", "message": "fix a", "report": true}); isErr || !strings.Contains(text, "lane/fix-a") {
 		t.Fatalf("lane_commit: %s", text)
 	}
 	if text, isErr := c.tool("lane_stop", map[string]any{"name": "fix-a"}); isErr {
@@ -297,6 +306,9 @@ func TestLaneWorkspace(t *testing.T) {
 	out, err := exec.Command("git", "-C", repo, "log", "-1", "--format=%s", "lane/fix-a").Output()
 	if err != nil || strings.TrimSpace(string(out)) != "fix a" {
 		t.Fatalf("branch lane/fix-a after stop: %q %v", out, err)
+	}
+	if body, _ := exec.Command("git", "-C", repo, "log", "-1", "--format=%b", "lane/fix-a").Output(); !strings.Contains(string(body), "Tested in localplace:\n- run `") {
+		t.Fatalf("commit report: %q", body)
 	}
 	if _, err := os.Stat(paths["fix-a"]); !os.IsNotExist(err) {
 		t.Fatal("clean checkout should be removed")

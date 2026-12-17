@@ -77,8 +77,21 @@ func (s *mcpServer) toolList() []tool {
 			run:    s.toolLaneDiff},
 		{name: "lane_commit",
 			desc:   "Commit everything changed in a lane to its branch (lanes started with branch).",
-			schema: schema([]string{"name", "message"}, map[string][2]string{"name": {"string", "lane name"}, "message": {"string", "commit message"}}),
+			schema: schema([]string{"name", "message"}, map[string][2]string{"name": {"string", "lane name"}, "message": {"string", "commit message"}, "report": {"boolean", "add a short 'Tested in localplace' summary of the lane's latest test results to the message"}}),
 			run:    s.toolLaneCommit},
+		{name: "lane_note",
+			desc:   "Write a finding into a lane's test record (what you tried, what you learned, why this version is better or worse). Kept in memory with the lane's test results; gone when the lane stops.",
+			schema: schema([]string{"name", "text"}, map[string][2]string{"name": {"string", "lane name"}, "text": {"string", "the note"}}),
+			run:    s.toolLaneNote},
+		{name: "lane_report",
+			desc: "A lane's test record: every lane_run, look and check on it, with the code version each ran on, plus your notes. " +
+				"Shows the latest result of each test; all lists every step. Use it before committing a version to see the evidence.",
+			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}, "all": {"boolean", "list every step, not just the latest of each test"}}),
+			run:    s.toolLaneReport},
+		{name: "lanes_report",
+			desc:   "All lanes side by side from their test records: steps, tests passing and failing now, and size of change. For choosing between versions on evidence.",
+			schema: schema(nil, map[string][2]string{}),
+			run:    s.toolLanesReport},
 		{name: "check",
 			desc: "Load a page from a lane or port and report status, load time, size, title and content type. " +
 				"Set body to see the start of the page.",
@@ -292,7 +305,9 @@ func (s *mcpServer) toolLaneStart(args json.RawMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Lane %s is up on localhost:%d (%s).\n\n%s", l.Name, l.Port, strings.TrimPrefix(l.summary(), l.Name+": "), shareText(l.share, "Lane "+l.Name)), nil
+	// Short on purpose: the agent re-reads every word of this on every later
+	// step. The QR code is for people (share prints it); here, just the link.
+	return fmt.Sprintf("Lane %s is up on localhost:%d (%s).\nPhone link (same Wi-Fi): %s", l.Name, l.Port, strings.TrimPrefix(l.summary(), l.Name+": "), l.share.links()[0]), nil
 }
 
 func (s *mcpServer) toolLanes(json.RawMessage) (string, error) {
@@ -473,7 +488,10 @@ func (s *mcpServer) toolLaneDiff(args json.RawMessage) (string, error) {
 }
 
 func (s *mcpServer) toolLaneCommit(args json.RawMessage) (string, error) {
-	a, err := parse[struct{ Name, Message string }](args)
+	a, err := parse[struct {
+		Name, Message string
+		Report        bool
+	}](args)
 	if err != nil {
 		return "", err
 	}
@@ -493,10 +511,17 @@ func (s *mcpServer) toolLaneCommit(args json.RawMessage) (string, error) {
 	if _, err := git(l.worktree, "add", "-A"); err != nil {
 		return "", err
 	}
-	if _, err := git(l.worktree, "commit", "-q", "-m", a.Message); err != nil {
+	msg := a.Message
+	if a.Report {
+		if sum := l.commitSummary(); sum != "" {
+			msg = strings.TrimRight(msg, "\n") + "\n\n" + sum
+		}
+	}
+	if _, err := git(l.worktree, "commit", "-q", "-m", msg); err != nil {
 		return "", fmt.Errorf("commit failed: %v", err)
 	}
 	head, _ := git(l.worktree, "log", "-1", "--format=%h %s")
+	l.note("commit", head, true, 0, "")
 	return fmt.Sprintf("Committed on %s: %s", l.Branch, head), nil
 }
 
@@ -579,6 +604,13 @@ func (s *mcpServer) toolCheck(args json.RawMessage) (string, error) {
 	}
 	r := fetchPage(port, what+" "+a.Path, a.Path)
 	out := r.line()
+	if l := s.lab.lane(a.Target); l != nil {
+		d := fmt.Sprintf("status %d, %d ms", r.status, r.ms)
+		if r.err != nil {
+			d = r.err.Error()
+		}
+		l.note("check", a.Path, r.err == nil && r.status < 400, 0, d)
+	}
 	if r.finalURL != "" && r.finalURL != a.Path {
 		out += "\nredirected to " + r.finalURL
 	}

@@ -58,6 +58,8 @@ type lane struct {
 	kept     string // checkout left in place because it had uncommitted changes
 	mu       sync.Mutex
 	lastRun  *runResult
+	rec      []iteration // test record: memory only (record.go)
+	seq      int
 	started  time.Time
 	exited   chan struct{}
 	exitErr  error
@@ -432,6 +434,18 @@ func (l *lane) runIn(command string, timeout time.Duration) runResult {
 	} else if err != nil {
 		r.ExitCode, r.Output = -1, err.Error()
 	}
+	st := fmt.Sprintf("exit %d", r.ExitCode)
+	if r.TimedOut {
+		st = "timed out"
+	} else if r.ExitCode == 0 {
+		st = ""
+	}
+	if r.ExitCode != 0 {
+		if last := strings.TrimSpace(tailLines(r.Output, 1)); last != "" {
+			st += ", " + clip(last, 120)
+		}
+	}
+	l.note("run", "`"+clip(command, 80)+"`", r.ExitCode == 0 && !r.TimedOut, r.Duration, st)
 	l.mu.Lock()
 	l.lastRun = &r
 	l.mu.Unlock()
