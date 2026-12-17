@@ -125,6 +125,29 @@ Commands:
   localplace forget <id|all>    unpair one device, or everything
 ```
 
+**From your AI agent (MCP).** `localplace mcp` is a Model Context Protocol server, so a coding
+agent can put your app on your phone and test versions against each other. Add it to Claude Code:
+
+```
+claude mcp add localplace -- localplace mcp
+```
+
+Other agents: run `localplace mcp` as a stdio MCP server. Tools:
+
+| Tool | What it does |
+|---|---|
+| `share` / `stop_share` | Show an app on your phone: returns a QR code and link |
+| `lane_start` | Run a version (git branch, commit or folder) in its own lane: own worktree, port and command, shared with your phone |
+| `lanes` / `lane_logs` / `lane_stop` | Manage lanes and read their server output |
+| `check` | Load a page from a lane or port: status, time, size, title |
+| `compare` | Load the same pages from two or more lanes and report what differs |
+| `open_privvy` | Open a lane in a clean privvy window for you to look at |
+| `apps` | Running dev servers, lanes, shares and paired phones |
+
+Free: 2 lanes at once on this computer, one phone per app. Pro: unlimited lanes, more devices,
+and (coming) lanes on other computers in your chain. Everything a session starts stops when the
+agent disconnects; lane worktrees are removed.
+
 **With privvy.** [privvy](https://localplace.dev/privvy/) is our private browser: every
 window starts with no cookies, cache or logins and keeps nothing. `localplace 3000 -privvy`
 (or **Open clean in privvy** in the command center) shows your app on your phone *and* as a

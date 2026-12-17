@@ -170,6 +170,7 @@ chaining (localplace.dev/pro).
 Commands:
   localplace devices          list paired devices
   localplace forget <id|all>  unpair a device, or everything
+  localplace mcp              MCP server for coding agents (Claude Code, Cursor)
 
 With privvy (localplace.dev/privvy) installed, add -privvy to also open
 your app in a clean private window: test on your phone and as a

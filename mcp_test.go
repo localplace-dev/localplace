@@ -1,0 +1,204 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestMain doubles as a tiny dev server for lane tests: with
+// LOCALPLACE_TEST_SERVE set, the test binary serves its working folder on
+// $PORT instead of running tests.
+func TestMain(m *testing.M) {
+	if os.Getenv("LOCALPLACE_TEST_SERVE") != "" {
+		http.ListenAndServe("127.0.0.1:"+os.Getenv("PORT"), http.FileServer(http.Dir(".")))
+		return
+	}
+	os.Exit(m.Run())
+}
+
+type mcpClient struct {
+	t   *testing.T
+	in  io.WriteCloser
+	out *bufio.Scanner
+	id  int
+}
+
+func startMCP(t *testing.T) *mcpClient {
+	t.Helper()
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan struct{})
+	go func() { runMCP(inR, outW); outW.Close(); close(done) }()
+	t.Cleanup(func() { inW.Close(); <-done })
+	sc := bufio.NewScanner(outR)
+	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	c := &mcpClient{t: t, in: inW, out: sc}
+	init := c.call("initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "test", "version": "1"}})
+	if init["serverInfo"].(map[string]any)["name"] != "localplace" {
+		t.Fatalf("initialize: %v", init)
+	}
+	fmt.Fprintln(inW, `{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	return c
+}
+
+func (c *mcpClient) call(method string, params any) map[string]any {
+	c.t.Helper()
+	c.id++
+	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": c.id, "method": method, "params": params})
+	fmt.Fprintln(c.in, string(b))
+	for c.out.Scan() {
+		var m struct {
+			ID     int            `json:"id"`
+			Result map[string]any `json:"result"`
+			Error  *rpcError      `json:"error"`
+		}
+		if err := json.Unmarshal(c.out.Bytes(), &m); err != nil {
+			c.t.Fatalf("not JSON on stdout: %q", c.out.Text())
+		}
+		if m.ID != c.id {
+			continue
+		}
+		if m.Error != nil {
+			c.t.Fatalf("%s: %s", method, m.Error.Message)
+		}
+		return m.Result
+	}
+	c.t.Fatal("server closed")
+	return nil
+}
+
+// tool calls a tool and returns its text and whether it reported an error.
+func (c *mcpClient) tool(name string, args map[string]any) (string, bool) {
+	c.t.Helper()
+	r := c.call("tools/call", map[string]any{"name": name, "arguments": args})
+	content := r["content"].([]any)[0].(map[string]any)
+	return content["text"].(string), r["isError"] == true
+}
+
+func TestMCPListsTools(t *testing.T) {
+	c := startMCP(t)
+	r := c.call("tools/list", map[string]any{})
+	var names []string
+	for _, tl := range r["tools"].([]any) {
+		names = append(names, tl.(map[string]any)["name"].(string))
+	}
+	got := strings.Join(names, ",")
+	for _, want := range []string{"apps", "share", "lane_start", "lanes", "lane_logs", "lane_stop", "check", "compare", "open_privvy"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing tool %s in %s", want, got)
+		}
+	}
+	want := "Lanes (0 of 2)"
+	if maxLanes == 0 { // Pro: no limit
+		want = "Lanes (0)"
+	}
+	if text, isErr := c.tool("apps", nil); isErr || !strings.Contains(text, want) {
+		t.Fatalf("apps: %v %s", isErr, text)
+	}
+	if _, isErr := c.tool("check", map[string]any{"target": "nope"}); !isErr {
+		t.Fatal("check on an unknown lane should be an error")
+	}
+	if remoteLaneStart == nil {
+		if text, isErr := c.tool("lane_start", map[string]any{"name": "x", "command": "true", "machine": "pi"}); !isErr || !strings.Contains(text, "Pro") {
+			t.Fatalf("machine without Pro: %s", text)
+		}
+	}
+}
+
+func run(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	c := exec.Command(args[0], args[1:]...)
+	c.Dir = dir
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %v\n%s", args, err, out)
+	}
+}
+
+// Two versions of a site from two git refs, side by side, compared.
+func TestLanesCompareTwoVersions(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	repo := t.TempDir()
+	run(t, repo, "git", "init", "-q", "-b", "main")
+	run(t, repo, "git", "config", "user.email", "t@example.com")
+	run(t, repo, "git", "config", "user.name", "t")
+	write := func(s string) {
+		os.WriteFile(filepath.Join(repo, "index.html"), []byte("<html><title>Shop</title>\n<h1>"+s+"</h1>\n</html>\n"), 0o644)
+	}
+	write("Checkout")
+	run(t, repo, "git", "add", ".")
+	run(t, repo, "git", "commit", "-qm", "v1")
+	run(t, repo, "git", "branch", "old")
+	write("Faster checkout")
+	run(t, repo, "git", "commit", "-qam", "v2")
+
+	self, _ := os.Executable()
+	cmd := fmt.Sprintf("LOCALPLACE_TEST_SERVE=1 %q", self)
+	if os.PathSeparator == '\\' {
+		cmd = fmt.Sprintf("set LOCALPLACE_TEST_SERVE=1&& %q", self)
+	}
+	c := startMCP(t)
+	for _, l := range [][2]string{{"old", "old"}, {"new", "main"}} {
+		text, isErr := c.tool("lane_start", map[string]any{"name": l[0], "ref": l[1], "dir": repo, "command": cmd})
+		if isErr {
+			t.Fatalf("lane_start %s: %s", l[0], text)
+		}
+		if !strings.Contains(text, "is up on localhost:") || !strings.Contains(text, "http://") {
+			t.Fatalf("lane_start output: %s", text)
+		}
+	}
+	third, isErr := c.tool("lane_start", map[string]any{"name": "third", "dir": repo, "command": cmd})
+	if maxLanes > 0 && (!isErr || !strings.Contains(third, "free version runs 2")) {
+		t.Fatalf("third lane should hit the free limit: %s", third)
+	}
+	if maxLanes == 0 && isErr {
+		t.Fatalf("Pro: third lane should start: %s", third)
+	}
+	text, isErr := c.tool("compare", map[string]any{"targets": []string{"old", "new"}, "paths": []string{"/", "/missing"}})
+	if isErr {
+		t.Fatal(text)
+	}
+	for _, want := range []string{`title "Shop"`, "different", "- <h1>Checkout</h1>", "+ <h1>Faster checkout</h1>", "404"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("compare output missing %q:\n%s", want, text)
+		}
+	}
+	if text, _ := c.tool("check", map[string]any{"target": "new", "body": true}); !strings.Contains(text, "200 OK") || !strings.Contains(text, "Faster checkout") {
+		t.Fatalf("check: %s", text)
+	}
+	if text, _ := c.tool("lanes", nil); !strings.Contains(text, "old: port") || !strings.Contains(text, "ref main") {
+		t.Fatalf("lanes: %s", text)
+	}
+	wt := filepath.Join(os.TempDir(), "localplace-lanes", filepath.Base(repo)+"-old")
+	if _, err := os.Stat(filepath.Join(wt, "index.html")); err != nil {
+		t.Fatalf("worktree missing: %v", err)
+	}
+	if text, isErr := c.tool("lane_stop", map[string]any{"name": "old"}); isErr {
+		t.Fatal(text)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Fatalf("worktree not removed after lane_stop: %v", err)
+	}
+}
+
+func TestLaneThatNeverListens(t *testing.T) {
+	c := startMCP(t)
+	text, isErr := c.tool("lane_start", map[string]any{"name": "broken", "dir": t.TempDir(), "command": "echo boom-from-app && exit 3"})
+	if !isErr || !strings.Contains(text, "exited before it started listening") || !strings.Contains(text, "boom-from-app") {
+		t.Fatalf("want a helpful error with the app's output, got: %s", text)
+	}
+	if text, _ := c.tool("lanes", nil); !strings.Contains(text, "No lanes") {
+		t.Fatalf("failed lane should be cleaned up: %s", text)
+	}
+}

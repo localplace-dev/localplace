@@ -10,10 +10,13 @@ import (
 // printQR draws a QR code with half-block characters, two rows per line.
 // Light modules are drawn as filled blocks, which suits the dark background
 // most terminals use.
-func printQR(text string) {
+func printQR(text string) { fmt.Print(qrText(text)) }
+
+// qrText is the QR code as text (half blocks, two rows per line).
+func qrText(text string) string {
 	code, err := qr.Encode(text, qr.M)
 	if err != nil {
-		return
+		return ""
 	}
 	const quiet = 2
 	n := code.Size
@@ -41,5 +44,5 @@ func printQR(text string) {
 		}
 		b.WriteString("\n")
 	}
-	fmt.Print(b.String())
+	return b.String()
 }

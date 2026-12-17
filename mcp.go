@@ -1,0 +1,175 @@
+package main
+
+// localplace mcp: a Model Context Protocol server over stdio, so coding
+// agents (Claude Code, Cursor, ...) can share apps with your phone, run
+// several versions of your app side by side ("lanes"), check them and
+// compare them.
+//
+//	claude mcp add localplace -- localplace mcp
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"sync"
+)
+
+func init() {
+	subcommands["mcp"] = func([]string) { runMCP(os.Stdin, os.Stdout) }
+}
+
+type rpcMsg struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method,omitempty"`
+	Params  json.RawMessage `json:"params,omitempty"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type mcpServer struct {
+	out   io.Writer
+	wmu   sync.Mutex
+	lab   *lab
+	tools []tool
+}
+
+const mcpInstructions = `localplace runs on the user's computer and keeps their app on their own machines.
+Use it to: show the app on the user's phone (share: returns a QR code and link to show them);
+run several versions side by side in "lanes" (lane_start: a git branch/commit or folder, each in
+its own worktree and port) and test them against each other (check, compare); and open any of
+them in a clean privvy window (open_privvy) for the user to look at. Free: lanes on this computer
+(2 at a time) and one phone per app. localplace Pro: unlimited lanes, more devices, and lanes on
+other computers in the user's chain.`
+
+func runMCP(in io.Reader, out io.Writer) {
+	// Everything localplace normally prints goes to stderr: stdout carries
+	// the protocol and nothing else.
+	if out == os.Stdout {
+		os.Stdout = os.Stderr
+	}
+	s := &mcpServer{out: out, lab: newLab()}
+	s.tools = s.toolList()
+	defer s.lab.stopAll()
+
+	var wg sync.WaitGroup
+	sc := bufio.NewScanner(in)
+	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	for sc.Scan() {
+		var m rpcMsg
+		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
+			s.send(rpcMsg{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{-32700, "parse error"}})
+			continue
+		}
+		if m.Method == "" || len(m.ID) == 0 {
+			continue // a response or a notification: nothing to answer
+		}
+		wg.Add(1)
+		go func() { // long calls (starting a lane) don't block pings
+			defer wg.Done()
+			s.handle(m)
+		}()
+	}
+	wg.Wait()
+}
+
+func (s *mcpServer) send(m rpcMsg) {
+	m.JSONRPC = "2.0"
+	b, _ := json.Marshal(m)
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	s.out.Write(append(b, '\n'))
+}
+
+func (s *mcpServer) handle(m rpcMsg) {
+	reply := rpcMsg{ID: m.ID}
+	switch m.Method {
+	case "initialize":
+		var p struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		json.Unmarshal(m.Params, &p)
+		ver := "2025-06-18"
+		switch p.ProtocolVersion {
+		case "2024-11-05", "2025-03-26", "2025-06-18":
+			ver = p.ProtocolVersion
+		}
+		reply.Result = map[string]any{
+			"protocolVersion": ver,
+			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"serverInfo":      map[string]any{"name": "localplace", "version": version},
+			"instructions":    mcpInstructions,
+		}
+	case "ping":
+		reply.Result = map[string]any{}
+	case "tools/list":
+		list := make([]map[string]any, len(s.tools))
+		for i, t := range s.tools {
+			list[i] = map[string]any{"name": t.name, "description": t.desc, "inputSchema": t.schema}
+		}
+		reply.Result = map[string]any{"tools": list}
+	case "tools/call":
+		var p struct {
+			Name      string          `json:"name"`
+			Arguments json.RawMessage `json:"arguments"`
+		}
+		json.Unmarshal(m.Params, &p)
+		var t *tool
+		for i := range s.tools {
+			if s.tools[i].name == p.Name {
+				t = &s.tools[i]
+			}
+		}
+		if t == nil {
+			reply.Error = &rpcError{-32602, "unknown tool: " + p.Name}
+			break
+		}
+		if len(p.Arguments) == 0 {
+			p.Arguments = json.RawMessage("{}")
+		}
+		text, err := t.run(p.Arguments)
+		if err != nil {
+			text = err.Error()
+		}
+		reply.Result = map[string]any{
+			"content": []map[string]any{{"type": "text", "text": text}},
+			"isError": err != nil,
+		}
+	default:
+		reply.Error = &rpcError{-32601, fmt.Sprintf("method not found: %s", m.Method)}
+	}
+	s.send(reply)
+}
+
+type tool struct {
+	name, desc string
+	schema     map[string]any
+	run        func(args json.RawMessage) (string, error)
+}
+
+// schema builds a JSON Schema object: props maps name → [type, description].
+func schema(required []string, props map[string][2]string) map[string]any {
+	ps := map[string]any{}
+	for name, td := range props {
+		p := map[string]any{"description": td[1]}
+		switch td[0] {
+		case "string[]":
+			p["type"] = "array"
+			p["items"] = map[string]any{"type": "string"}
+		default:
+			p["type"] = td[0]
+		}
+		ps[name] = p
+	}
+	if required == nil {
+		required = []string{}
+	}
+	return map[string]any{"type": "object", "properties": ps, "required": required}
+}

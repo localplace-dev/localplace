@@ -1,0 +1,322 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// A lane is one version of your app running side by side with others: a
+// git branch or commit checked out in its own worktree (or a folder as is),
+// started with its own dev command on its own port, and shared like any
+// app. Agents start lanes and test them against each other.
+
+// maxLanes is how many lanes can run at once; 0 means no limit. The free
+// version runs 2 on this computer; localplace Pro sets 0.
+var maxLanes = 2
+
+// remoteLaneStart runs a lane on another computer in the chain. Pro only.
+var remoteLaneStart func(machine string, o laneOptions) (string, error)
+
+type laneOptions struct {
+	Name    string `json:"name"`
+	Command string `json:"command"`
+	Ref     string `json:"ref"`
+	Dir     string `json:"dir"`
+	Setup   string `json:"setup"`
+	Port    int    `json:"port"`
+	Machine string `json:"machine"`
+}
+
+type lane struct {
+	laneOptions
+	workdir  string
+	worktree string // created by us; removed on stop
+	repo     string
+	cmd      *exec.Cmd
+	logs     *ringBuf
+	share    *share
+	started  time.Time
+	exited   chan struct{}
+	exitErr  error
+}
+
+// lab is everything an MCP session started: lanes, and shares of apps the
+// agent asked to show on the phone. All of it stops when the session ends.
+type lab struct {
+	mu     sync.Mutex
+	lanes  map[string]*lane
+	shares map[int]*share
+}
+
+func newLab() *lab { return &lab{lanes: map[string]*lane{}, shares: map[int]*share{}} }
+
+var laneName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+func (b *lab) startLane(o laneOptions) (*lane, error) {
+	if !laneName.MatchString(o.Name) {
+		return nil, fmt.Errorf("lane name %q: use lowercase letters, digits and dashes (max 32), e.g. main or new-checkout", o.Name)
+	}
+	if strings.TrimSpace(o.Command) == "" {
+		return nil, errors.New("command is required: how to start the app, e.g. \"npm run dev -- --port {port}\" ({port} and $PORT are the lane's port)")
+	}
+	b.mu.Lock()
+	if _, dup := b.lanes[o.Name]; dup {
+		b.mu.Unlock()
+		return nil, fmt.Errorf("a lane called %q is already running (lane_stop it first)", o.Name)
+	}
+	if maxLanes > 0 && len(b.lanes) >= maxLanes {
+		b.mu.Unlock()
+		return nil, fmt.Errorf("the free version runs %d lanes at once. Stop one, or get localplace Pro for unlimited lanes and lanes on other computers: https://localplace.dev/pro/", maxLanes)
+	}
+	l := &lane{laneOptions: o, logs: &ringBuf{max: 64 << 10}, exited: make(chan struct{}), started: time.Now()}
+	b.lanes[o.Name] = l // reserve the name while starting
+	b.mu.Unlock()
+
+	if err := l.prepare(); err != nil {
+		b.drop(l)
+		return nil, err
+	}
+	if err := l.run(); err != nil {
+		b.drop(l)
+		return nil, err
+	}
+	// Fresh: lanes come and go on random ports, so nothing is saved for them.
+	so := defaultShareOptions()
+	so.fresh = true
+	s, err := startShare(target{scheme: "http", host: "localhost", port: l.Port}, so)
+	if err != nil {
+		b.drop(l)
+		return nil, err
+	}
+	l.share = s
+	return l, nil
+}
+
+func (b *lab) drop(l *lane) {
+	l.stop()
+	b.mu.Lock()
+	delete(b.lanes, l.Name)
+	b.mu.Unlock()
+}
+
+func (b *lab) stopLane(name string) error {
+	b.mu.Lock()
+	l := b.lanes[name]
+	b.mu.Unlock()
+	if l == nil {
+		return fmt.Errorf("no lane called %q", name)
+	}
+	b.drop(l)
+	return nil
+}
+
+func (b *lab) lane(name string) *lane {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.lanes[name]
+}
+
+func (b *lab) laneList() []*lane {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]*lane, 0, len(b.lanes))
+	for _, l := range b.lanes {
+		out = append(out, l)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+func (b *lab) stopAll() {
+	for _, l := range b.laneList() {
+		b.drop(l)
+	}
+	b.mu.Lock()
+	shares := b.shares
+	b.shares = map[int]*share{}
+	b.mu.Unlock()
+	for _, s := range shares {
+		s.Stop()
+	}
+}
+
+// prepare picks the folder (a new worktree for a ref), the port, and runs setup.
+func (l *lane) prepare() error {
+	dir := l.Dir
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return fmt.Errorf("folder %s doesn't exist", dir)
+	}
+	l.workdir = dir
+	if l.Ref != "" {
+		root, err := git(dir, "rev-parse", "--show-toplevel")
+		if err != nil {
+			return fmt.Errorf("ref %q needs a git repository: %v", l.Ref, err)
+		}
+		l.repo = filepath.Clean(root)
+		// Compare real paths: git reports them with symlinks resolved
+		// (macOS: /var → /private/var).
+		realDir, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			realDir = dir
+		}
+		if r, err := filepath.EvalSymlinks(l.repo); err == nil {
+			l.repo = r
+		}
+		sub, err := filepath.Rel(l.repo, realDir)
+		if err != nil || sub == ".." || strings.HasPrefix(sub, ".."+string(filepath.Separator)) {
+			sub = "." // never step outside the lane's own checkout
+		}
+		wt := filepath.Join(os.TempDir(), "localplace-lanes", filepath.Base(l.repo)+"-"+l.Name)
+		if _, err := os.Stat(wt); err == nil {
+			git(l.repo, "worktree", "remove", "--force", wt) // left over from a crash
+			os.RemoveAll(wt)
+		}
+		if _, err := git(l.repo, "worktree", "add", "--detach", wt, l.Ref); err != nil {
+			return fmt.Errorf("checking out %q: %v", l.Ref, err)
+		}
+		l.worktree = wt
+		l.workdir = filepath.Join(wt, sub)
+	}
+	if l.Port == 0 {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return err
+		}
+		l.Port = ln.Addr().(*net.TCPAddr).Port
+		ln.Close()
+	}
+	if s := strings.TrimSpace(l.Setup); s != "" {
+		fmt.Fprintf(l.logs, "$ %s\n", s)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		c := l.shell(ctx, s)
+		c.Stdout, c.Stderr = l.logs, l.logs
+		if err := c.Run(); err != nil {
+			return fmt.Errorf("setup %q failed: %v\n%s", s, err, l.logs.tail(20))
+		}
+	}
+	return nil
+}
+
+func (l *lane) shell(ctx context.Context, command string) *exec.Cmd {
+	command = strings.ReplaceAll(command, "{port}", strconv.Itoa(l.Port))
+	c := shellCommand(ctx, command)
+	c.Dir = l.workdir
+	c.Env = append(os.Environ(), "PORT="+strconv.Itoa(l.Port), "LOCALPLACE_LANE="+l.Name)
+	return c
+}
+
+// run starts the dev command and waits until something answers on the port.
+func (l *lane) run() error {
+	fmt.Fprintf(l.logs, "$ %s   (port %d)\n", strings.ReplaceAll(l.Command, "{port}", strconv.Itoa(l.Port)), l.Port)
+	l.cmd = l.shell(context.Background(), l.Command)
+	l.cmd.Stdout, l.cmd.Stderr = l.logs, l.logs
+	setProcessGroup(l.cmd)
+	if err := l.cmd.Start(); err != nil {
+		return fmt.Errorf("couldn't start %q: %v", l.Command, err)
+	}
+	go func() {
+		l.exitErr = l.cmd.Wait()
+		close(l.exited)
+	}()
+	t := target{scheme: "http", host: "localhost", port: l.Port}
+	deadline := time.Now().Add(2 * time.Minute)
+	for time.Now().Before(deadline) {
+		select {
+		case <-l.exited:
+			return fmt.Errorf("the app exited before it started listening (%v). Last output:\n%s", l.exitErr, l.logs.tail(25))
+		case <-time.After(400 * time.Millisecond):
+		}
+		if t.up() {
+			return nil
+		}
+	}
+	return fmt.Errorf("nothing answered on port %d after 2 minutes. If the app ignores $PORT, put {port} in the command (e.g. --port {port}). Last output:\n%s", l.Port, l.logs.tail(25))
+}
+
+func (l *lane) running() bool {
+	select {
+	case <-l.exited:
+		return false
+	default:
+		return l.cmd != nil
+	}
+}
+
+func (l *lane) stop() {
+	if l.share != nil {
+		l.share.Stop()
+	}
+	if l.cmd != nil && l.cmd.Process != nil && l.running() {
+		killTree(l.cmd)
+		select {
+		case <-l.exited:
+		case <-time.After(5 * time.Second):
+		}
+	}
+	if l.worktree != "" {
+		git(l.repo, "worktree", "remove", "--force", l.worktree)
+		os.RemoveAll(l.worktree)
+		git(l.repo, "worktree", "prune")
+	}
+}
+
+func git(dir string, args ...string) (string, error) {
+	c := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	var out, errb bytes.Buffer
+	c.Stdout, c.Stderr = &out, &errb
+	if err := c.Run(); err != nil {
+		msg := strings.TrimSpace(errb.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", errors.New(msg)
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+// ringBuf keeps the last max bytes written to it.
+type ringBuf struct {
+	mu  sync.Mutex
+	b   []byte
+	max int
+}
+
+func (r *ringBuf) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.b = append(r.b, p...)
+	if len(r.b) > r.max {
+		r.b = append([]byte(nil), r.b[len(r.b)-r.max:]...)
+	}
+	return len(p), nil
+}
+
+func (r *ringBuf) tail(lines int) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ls := strings.Split(strings.TrimRight(string(r.b), "\n"), "\n")
+	if len(ls) > lines {
+		ls = ls[len(ls)-lines:]
+	}
+	return strings.Join(ls, "\n")
+}

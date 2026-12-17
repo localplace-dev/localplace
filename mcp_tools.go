@@ -1,0 +1,501 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+func (s *mcpServer) toolList() []tool {
+	return []tool{
+		{name: "apps",
+			desc:   "What's running: dev servers on this computer, lanes, apps shared with the phone, and paired devices.",
+			schema: schema(nil, nil),
+			run:    s.toolApps},
+		{name: "share",
+			desc: "Show an app on the user's phone over their own Wi-Fi. Returns a link and a QR code: show the QR code to the user so they can scan it with the phone camera. " +
+				"Pairs one phone per app in the free version.",
+			schema: schema([]string{"port"}, map[string][2]string{"port": {"integer", "port of the app on this computer, e.g. 3000"}}),
+			run:    s.toolShare},
+		{name: "stop_share",
+			desc:   "Stop showing an app on the phone.",
+			schema: schema([]string{"port"}, map[string][2]string{"port": {"integer", "port given to share"}}),
+			run:    s.toolStopShare},
+		{name: "lane_start",
+			desc: "Run a version of the app in its own lane, side by side with others: a git branch or commit (checked out in its own worktree) or a folder, " +
+				"started with its own command on its own port, and shared with the phone. Waits until it answers. " +
+				"Free: 2 lanes at once on this computer. Pro: unlimited, and lanes on other computers (machine).",
+			schema: schema([]string{"name", "command"}, map[string][2]string{
+				"name":    {"string", "short lane name: lowercase, digits, dashes (e.g. main, new-checkout)"},
+				"command": {"string", "how to start the app. The lane's port is in $PORT and replaces {port}, e.g. \"npm run dev -- --port {port}\""},
+				"ref":     {"string", "git branch, tag or commit to run (default: the folder as it is now)"},
+				"dir":     {"string", "project folder (default: the folder the agent runs in). With ref: any folder in the repo; the same subfolder is used in the checkout"},
+				"setup":   {"string", "command to run first in the lane's folder, e.g. \"npm install\""},
+				"port":    {"integer", "fixed port (default: a free one)"},
+				"machine": {"string", "Pro: run on another computer in the chain"},
+			}),
+			run: s.toolLaneStart},
+		{name: "lanes",
+			desc:   "List running lanes with their ports, links and status.",
+			schema: schema(nil, nil),
+			run:    s.toolLanes},
+		{name: "lane_logs",
+			desc:   "Recent output of a lane's dev server (errors, build output).",
+			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}, "lines": {"integer", "how many lines (default 60)"}}),
+			run:    s.toolLaneLogs},
+		{name: "lane_stop",
+			desc:   "Stop a lane, its server and its worktree.",
+			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}}),
+			run:    s.toolLaneStop},
+		{name: "check",
+			desc: "Load a page from a lane or port and report status, load time, size, title and content type. " +
+				"Set body to see the start of the page.",
+			schema: schema([]string{"target"}, map[string][2]string{
+				"target": {"string", "lane name or port"},
+				"path":   {"string", "page path (default /)"},
+				"body":   {"boolean", "include the first 3000 characters of the response"},
+			}),
+			run: s.toolCheck},
+		{name: "compare",
+			desc: "Test versions against each other: load the same pages from two or more lanes or ports and report differences in status, speed, size, title and content.",
+			schema: schema([]string{"targets"}, map[string][2]string{
+				"targets": {"string[]", "lane names or ports, at least two"},
+				"paths":   {"string[]", "page paths to compare (default [\"/\"])"},
+			}),
+			run: s.toolCompare},
+		{name: "open_privvy",
+			desc: "Open a lane or port in a clean privvy window on this computer (no cookies, cache or logins), for the user to look at as a first-time visitor.",
+			schema: schema([]string{"target"}, map[string][2]string{
+				"target": {"string", "lane name or port"},
+				"path":   {"string", "page path (default /)"},
+			}),
+			run: s.toolOpenPrivvy},
+	}
+}
+
+func parse[T any](args json.RawMessage) (T, error) {
+	var v T
+	if err := json.Unmarshal(args, &v); err != nil {
+		return v, fmt.Errorf("bad arguments: %v", err)
+	}
+	return v, nil
+}
+
+// resolve turns a lane name or port into a port on this computer.
+func (s *mcpServer) resolve(t string) (int, string, error) {
+	t = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(t, "localhost:"), ":"))
+	if p, err := strconv.Atoi(t); err == nil && p > 0 && p < 65536 {
+		return p, "localhost:" + t, nil
+	}
+	if l := s.lab.lane(t); l != nil {
+		return l.Port, "lane " + t, nil
+	}
+	return 0, "", fmt.Errorf("%q is not a running lane or a port", t)
+}
+
+func (s *mcpServer) toolApps(json.RawMessage) (string, error) {
+	var b strings.Builder
+	ports := detectPorts(commonPorts)
+	fmt.Fprintf(&b, "localplace %s (%s)\n\nDev servers running on this computer: ", version, edition)
+	if len(ports) == 0 {
+		b.WriteString("none found on the usual ports\n")
+	} else {
+		for i, p := range ports {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			fmt.Fprintf(&b, "%d", p)
+		}
+		b.WriteString("\n")
+	}
+	lanes := s.lab.laneList()
+	fmt.Fprintf(&b, "\nLanes (%d", len(lanes))
+	if maxLanes > 0 {
+		fmt.Fprintf(&b, " of %d", maxLanes)
+	}
+	b.WriteString("):\n")
+	if len(lanes) == 0 {
+		b.WriteString("  none\n")
+	}
+	for _, l := range lanes {
+		b.WriteString("  " + l.summary() + "\n")
+	}
+	s.lab.mu.Lock()
+	shares := map[int]*share{}
+	for p, sh := range s.lab.shares {
+		shares[p] = sh
+	}
+	s.lab.mu.Unlock()
+	b.WriteString("\nShared with the phone:\n")
+	if len(shares) == 0 && len(lanes) == 0 {
+		b.WriteString("  nothing yet (use share)\n")
+	}
+	for p, sh := range shares {
+		fmt.Fprintf(&b, "  localhost:%d → %s%s\n", p, sh.links()[0], devicesLine(sh))
+	}
+	for _, l := range lanes {
+		if l.share != nil {
+			fmt.Fprintf(&b, "  lane %s → %s%s\n", l.Name, l.share.links()[0], devicesLine(l.share))
+		}
+	}
+	return b.String(), nil
+}
+
+func devicesLine(sh *share) string {
+	if sh.a.state == nil {
+		return ""
+	}
+	ds := sh.a.state.devices()
+	if len(ds) == 0 {
+		return "  (no phone paired yet)"
+	}
+	names := make([]string, len(ds))
+	for i, d := range ds {
+		names[i] = d.Name
+	}
+	return "  paired: " + strings.Join(names, ", ")
+}
+
+func (s *mcpServer) toolShare(args json.RawMessage) (string, error) {
+	a, err := parse[struct{ Port int }](args)
+	if err != nil {
+		return "", err
+	}
+	t, err := parseTarget(strconv.Itoa(a.Port))
+	if err != nil {
+		return "", err
+	}
+	s.lab.mu.Lock()
+	sh := s.lab.shares[a.Port]
+	s.lab.mu.Unlock()
+	if sh == nil {
+		if sh, err = startShare(t, defaultShareOptions()); err != nil {
+			return "", err
+		}
+		s.lab.mu.Lock()
+		s.lab.shares[a.Port] = sh
+		s.lab.mu.Unlock()
+	}
+	return shareText(sh, fmt.Sprintf("localhost:%d", a.Port)), nil
+}
+
+func shareText(sh *share, what string) string {
+	link := sh.links()[0]
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s is shared on this Wi-Fi. Scan with the phone camera, or open the link on the phone:\n\n%s\n%s\n", what, qrText(link), link)
+	if !sh.a.target.up() {
+		b.WriteString("\nNote: nothing is answering on that port yet; start the app and refresh on the phone.\n")
+	}
+	if m := sh.a.h.hooks.maxDevices; m > 0 {
+		fmt.Fprintf(&b, "Free version: pairs %d phone with this app (Pro pairs more).\n", m)
+	}
+	b.WriteString("The phone must be on the same network as this computer.")
+	return b.String()
+}
+
+func (s *mcpServer) toolStopShare(args json.RawMessage) (string, error) {
+	a, err := parse[struct{ Port int }](args)
+	if err != nil {
+		return "", err
+	}
+	s.lab.mu.Lock()
+	sh := s.lab.shares[a.Port]
+	delete(s.lab.shares, a.Port)
+	s.lab.mu.Unlock()
+	if sh == nil {
+		return "", fmt.Errorf("localhost:%d isn't shared from this session", a.Port)
+	}
+	sh.Stop()
+	return fmt.Sprintf("Stopped sharing localhost:%d.", a.Port), nil
+}
+
+func (l *lane) summary() string {
+	state := "running"
+	if !l.running() {
+		state = fmt.Sprintf("EXITED (%v)", l.exitErr)
+	}
+	src := "folder " + l.workdir
+	if l.Ref != "" {
+		src = "ref " + l.Ref
+	}
+	return fmt.Sprintf("%s: port %d, %s, %s, up %s", l.Name, l.Port, src, state, time.Since(l.started).Round(time.Second))
+}
+
+func (s *mcpServer) toolLaneStart(args json.RawMessage) (string, error) {
+	o, err := parse[laneOptions](args)
+	if err != nil {
+		return "", err
+	}
+	if o.Machine != "" {
+		if remoteLaneStart == nil {
+			return "", fmt.Errorf("lanes on other computers are part of localplace Pro: https://localplace.dev/pro/")
+		}
+		return remoteLaneStart(o.Machine, o)
+	}
+	l, err := s.lab.startLane(o)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Lane %s is up on localhost:%d (%s).\n\n%s", l.Name, l.Port, strings.TrimPrefix(l.summary(), l.Name+": "), shareText(l.share, "Lane "+l.Name)), nil
+}
+
+func (s *mcpServer) toolLanes(json.RawMessage) (string, error) {
+	lanes := s.lab.laneList()
+	if len(lanes) == 0 {
+		return "No lanes running. Start one with lane_start.", nil
+	}
+	var b strings.Builder
+	for _, l := range lanes {
+		fmt.Fprintf(&b, "%s\n  phone link: %s\n", l.summary(), l.share.links()[0])
+	}
+	return b.String(), nil
+}
+
+func (s *mcpServer) toolLaneLogs(args json.RawMessage) (string, error) {
+	a, err := parse[struct {
+		Name  string
+		Lines int
+	}](args)
+	if err != nil {
+		return "", err
+	}
+	l := s.lab.lane(a.Name)
+	if l == nil {
+		return "", fmt.Errorf("no lane called %q", a.Name)
+	}
+	if a.Lines <= 0 {
+		a.Lines = 60
+	}
+	return l.logs.tail(a.Lines), nil
+}
+
+func (s *mcpServer) toolLaneStop(args json.RawMessage) (string, error) {
+	a, err := parse[struct{ Name string }](args)
+	if err != nil {
+		return "", err
+	}
+	if err := s.lab.stopLane(a.Name); err != nil {
+		return "", err
+	}
+	return "Stopped lane " + a.Name + " (server, phone link and worktree).", nil
+}
+
+// ------------------------------------------------------------- checking
+
+type pageResult struct {
+	what     string
+	status   int
+	ms       int64
+	size     int
+	ctype    string
+	title    string
+	body     []byte
+	err      error
+	finalURL string
+}
+
+var titleRE = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+
+var checkClient = &http.Client{Timeout: 20 * time.Second}
+
+func fetchPage(port int, what, path string) pageResult {
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	r := pageResult{what: what}
+	start := time.Now()
+	res, err := checkClient.Get(fmt.Sprintf("http://localhost:%d%s", port, path))
+	if err != nil {
+		r.err = err
+		return r
+	}
+	defer res.Body.Close()
+	r.body, _ = io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	r.ms = time.Since(start).Milliseconds()
+	r.status, r.size, r.ctype = res.StatusCode, len(r.body), res.Header.Get("Content-Type")
+	r.finalURL = res.Request.URL.Path
+	if m := titleRE.FindSubmatch(r.body); m != nil {
+		r.title = strings.Join(strings.Fields(string(m[1])), " ")
+	}
+	return r
+}
+
+func (r pageResult) line() string {
+	if r.err != nil {
+		return fmt.Sprintf("%s: FAILED: %v", r.what, r.err)
+	}
+	s := fmt.Sprintf("%s: %d %s, %d ms, %s", r.what, r.status, http.StatusText(r.status), r.ms, sizeText(r.size))
+	if r.title != "" {
+		s += fmt.Sprintf(", title %q", r.title)
+	}
+	if r.ctype != "" {
+		s += ", " + strings.Split(r.ctype, ";")[0]
+	}
+	return s
+}
+
+func sizeText(n int) string {
+	if n >= 1024 {
+		return fmt.Sprintf("%.1f KB", float64(n)/1024)
+	}
+	return fmt.Sprintf("%d B", n)
+}
+
+func (s *mcpServer) toolCheck(args json.RawMessage) (string, error) {
+	a, err := parse[struct {
+		Target string
+		Path   string
+		Body   bool
+	}](args)
+	if err != nil {
+		return "", err
+	}
+	port, what, err := s.resolve(a.Target)
+	if err != nil {
+		return "", err
+	}
+	if a.Path == "" {
+		a.Path = "/"
+	}
+	r := fetchPage(port, what+" "+a.Path, a.Path)
+	out := r.line()
+	if r.finalURL != "" && r.finalURL != a.Path {
+		out += "\nredirected to " + r.finalURL
+	}
+	if a.Body && r.err == nil {
+		body := string(r.body)
+		if len(body) > 3000 {
+			body = body[:3000] + "\n… (truncated)"
+		}
+		out += "\n\n" + body
+	}
+	if l := s.lab.lane(a.Target); l != nil && r.status >= 500 {
+		out += "\n\nLast lane output:\n" + l.logs.tail(15)
+	}
+	return out, nil
+}
+
+func (s *mcpServer) toolCompare(args json.RawMessage) (string, error) {
+	a, err := parse[struct {
+		Targets []string
+		Paths   []string
+	}](args)
+	if err != nil {
+		return "", err
+	}
+	if len(a.Targets) < 2 {
+		return "", fmt.Errorf("compare needs at least two targets (lane names or ports)")
+	}
+	if len(a.Paths) == 0 {
+		a.Paths = []string{"/"}
+	}
+	type tgt struct {
+		port int
+		what string
+	}
+	var ts []tgt
+	for _, t := range a.Targets {
+		p, w, err := s.resolve(t)
+		if err != nil {
+			return "", err
+		}
+		ts = append(ts, tgt{p, w})
+	}
+	var b strings.Builder
+	for _, path := range a.Paths {
+		fmt.Fprintf(&b, "%s\n", path)
+		rs := make([]pageResult, len(ts))
+		for i, t := range ts {
+			rs[i] = fetchPage(t.port, t.what, path)
+			fmt.Fprintf(&b, "  %s\n", rs[i].line())
+		}
+		base := rs[0]
+		for _, r := range rs[1:] {
+			if base.err != nil || r.err != nil {
+				continue
+			}
+			switch {
+			case string(base.body) == string(r.body) && base.status == r.status:
+				fmt.Fprintf(&b, "  %s vs %s: identical\n", base.what, r.what)
+			default:
+				fmt.Fprintf(&b, "  %s vs %s: %s\n", base.what, r.what, diffSummary(base.body, r.body))
+			}
+		}
+		b.WriteString("\n")
+	}
+	return strings.TrimRight(b.String(), "\n"), nil
+}
+
+// diffSummary says how two pages differ: how many lines, and the first few.
+func diffSummary(a, b []byte) string {
+	al := strings.Split(string(a), "\n")
+	bl := strings.Split(string(b), "\n")
+	inB := map[string]int{}
+	for _, l := range bl {
+		inB[strings.TrimSpace(l)]++
+	}
+	inA := map[string]int{}
+	for _, l := range al {
+		inA[strings.TrimSpace(l)]++
+	}
+	var onlyA, onlyB []string
+	for _, l := range al {
+		t := strings.TrimSpace(l)
+		if t != "" && inB[t] == 0 {
+			onlyA = append(onlyA, t)
+		}
+	}
+	for _, l := range bl {
+		t := strings.TrimSpace(l)
+		if t != "" && inA[t] == 0 {
+			onlyB = append(onlyB, t)
+		}
+	}
+	if len(onlyA) == 0 && len(onlyB) == 0 {
+		return "same lines, different order or whitespace"
+	}
+	clip := func(s string) string {
+		if len(s) > 140 {
+			return s[:140] + "…"
+		}
+		return s
+	}
+	out := fmt.Sprintf("different (%d lines only in the first, %d only in the second)", len(onlyA), len(onlyB))
+	for i := 0; i < len(onlyA) && i < 4; i++ {
+		out += "\n      - " + clip(onlyA[i])
+	}
+	for i := 0; i < len(onlyB) && i < 4; i++ {
+		out += "\n      + " + clip(onlyB[i])
+	}
+	return out
+}
+
+func (s *mcpServer) toolOpenPrivvy(args json.RawMessage) (string, error) {
+	a, err := parse[struct {
+		Target string
+		Path   string
+	}](args)
+	if err != nil {
+		return "", err
+	}
+	port, what, err := s.resolve(a.Target)
+	if err != nil {
+		return "", err
+	}
+	path := a.Path
+	if path == "" {
+		path = "/"
+	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	if err := openInPrivvy(fmt.Sprintf("http://localhost:%d%s", port, path)); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Opened %s%s in a clean privvy window on this computer.", what, path), nil
+}
