@@ -29,10 +29,10 @@ const ECOSYSTEM = [
 ];
 
 const LOOP = [
-  { icon: "lanes", title: "Run", text: "Every version starts in its own lane: its own branch, port, data and secrets." },
-  { icon: "eye", title: "Test", text: "Each one is used like a real visitor in a clean privvy window: clicked through, checked at phone and desktop size, re-tested on every change." },
-  { icon: "compare", title: "Compare", text: "Side by side, with the changed pixels highlighted and a record of every test on every version." },
-  { icon: "qr", title: "Decide together", text: "You and your team try them on your phones, leave notes and votes, and pick the winner. Your notes reach the agent on its next step." },
+  { icon: "lanes", title: "Run", text: "Your agent starts every version in its own lane: its own branch, port, data and secrets." },
+  { icon: "eye", title: "Test", text: "It uses each one like a real visitor in a clean privvy window: clicks through, checks phone and desktop size, and re-tests on every change." },
+  { icon: "compare", title: "Compare", text: "It lays the versions side by side, with changed pixels highlighted and a record of every test it ran." },
+  { icon: "qr", title: "You decide", text: "You and your team try the ones that passed on your phones, leave notes and votes, and pick the winner. Your notes reach the agent on its next step." },
 ];
 
 const AGENT = [
@@ -56,15 +56,21 @@ const AGENT = [
     text: "When the agent disconnects, servers stop, phone links die and checkouts are removed. Work that isn't committed is kept." },
 ];
 
+const STAND = [
+  { icon: "check", title: "Proof, not \"done\"", text: "Your agent hands you versions it has run, clicked through and looked at, with the record to show it. Not a summary of what it thinks it built." },
+  { icon: "chain", title: "Agents test, people decide", text: "The agent does the repetitive checking. You and your team keep the judgment: which version, what's wrong, what ships." },
+  { icon: "lock", title: "On your machines", text: "Your code, your app and your secrets stay on your own computers and phones. Free and open source." },
+];
+
 const AUDIENCE = [
-  { icon: "terminal", title: "Solo developers",
-    text: "See your layout on a real phone while you code. Hot reload keeps working. One command, nothing to sign up for." },
+  { icon: "terminal", title: "Developers using AI agents",
+    text: "Stop being your agent's tester. It runs and checks every version; you look at the ones that work, on your real phone, with hot reload still on." },
   { icon: "check", title: "QA and testers",
     text: "Every privvy window starts clean, so you test logged-out flows and first visits for real. Pair each test device on its own." },
   { icon: "chain", title: "Teams and companies",
     text: "Test a branch together before it merges: everyone scans the lane's code, tries it on their phone, and leaves notes the AI agent hears. Company plans let teammates join from anywhere, end to end." },
-  { icon: "file", title: "AI coding agents",
-    text: "localplace mcp gives Claude Code, Cursor and other agents a lab on your machines: lanes, act, look, test records, secrets kept out of sight, and phone links." },
+  { icon: "file", title: "Developers without one",
+    text: "Everything works by hand too: put localhost on your phone with one command, test first visits in privvy, run two versions side by side. Nothing to sign up for." },
 ];
 
 const STEPS = [
@@ -179,9 +185,10 @@ function Home() {
       <main>
         <section className="hero wrap">
           <div className="hero-copy rise">
-            <p className="eyebrow">A local dev ecosystem for developers and their AI agents</p>
+            <p className="eyebrow">For developers who build with AI agents</p>
             <h1>Build better<br /><span className="at"><picture><source srcSet="/logo-dark.svg" media="(prefers-color-scheme: dark)" /><img src="/logo.svg" alt="@" width="120" height="120" /></picture></span> localplace</h1>
-            <p className="lead">localplace runs every version of your app side by side, privvy is the clean browser you test them in, and your AI agent works inside both. You and your team pick the winner. Everything stays on your own machines.</p>
+            <p className="stand">Your agent tests its work before you see it.</p>
+            <p className="lead">localplace gives your AI agent every version of your app side by side, a clean browser to click through them, and a record of what worked. You pick the winner. All on your own machines.</p>
             <div className="cta">
               {mainFile
                 ? <a className="btn primary" href={`${DL}/${mainFile}`}>Download for {INSTALL[os].label}</a>
@@ -200,9 +207,22 @@ function Home() {
           </Reveal>
         </section>
 
+        <section className="section wrap" id="why">
+          <Reveal as="h2">Writing code isn't the hard part anymore. Checking it is.</Reveal>
+          <Reveal as="p" className="sub">Any AI agent can write a feature. Almost none of them can see it, use it, or notice it broke on a phone. So you end up as the tester: open the browser, click around, explain what's wrong, wait, repeat. We think that's backwards. The agent should do the testing. You should do the deciding.</Reveal>
+          <div className="grid">
+            {STAND.map((f, i) => (
+              <Reveal key={f.title} delay={i} className="feature">
+                <Icon name={f.icon} />
+                <div><h3>{f.title}</h3><p>{f.text}</p></div>
+              </Reveal>
+            ))}
+          </div>
+        </section>
+
         <section className="section wrap" id="ecosystem">
-          <Reveal as="h2">One ecosystem, built to work together</Reveal>
-          <Reveal as="p" className="sub">Each part works on its own. Together they make one loop: run every version, test it like a real visitor, compare, and decide together. Most tools put your dev server on the internet to do this. Ours keep it between your own machines.</Reveal>
+          <Reveal as="h2">One loop, three tools</Reveal>
+          <Reveal as="p" className="sub">localplace runs your app, lanes keep every version apart, and privvy opens each one the way a stranger would. Your agent uses all of them, and so can you. Most tools put your dev server on the internet to do this. Ours keep it between your own machines.</Reveal>
           <div className="eco">
             {ECOSYSTEM.map((e, i) => (
               <Reveal key={e.name} delay={i} className="eco-card">
@@ -219,7 +239,7 @@ function Home() {
         </section>
 
         <section className="section wrap" id="loop">
-          <Reveal as="h2">Run, test, compare, decide</Reveal>
+          <Reveal as="h2">The agent runs, tests and compares. You decide.</Reveal>
           <div className="grid two">
             {LOOP.map((f, i) => (
               <Reveal key={f.title} delay={i % 2} className="feature">
@@ -232,8 +252,8 @@ function Home() {
 
         <section className="section band" id="agents">
           <div className="wrap">
-            <Reveal as="h2">Built for how AI agents work</Reveal>
-            <Reveal as="p" className="sub">We asked Claude what would make its work better, and built that. With <code>localplace mcp</code>, Claude Code, Cursor and other agents test every version the way a person would, remember what they tried, and keep you and your team in the loop.</Reveal>
+            <Reveal as="h2">Everything an agent needs to check its own work</Reveal>
+            <Reveal as="p" className="sub">We asked Claude what would make its work better, and built that. With <code>localplace mcp</code>, Claude Code, Cursor and other agents run every version, use it the way a person would, remember what they tried, and hand you the results.</Reveal>
             <div className="grid">
               {AGENT.map((f, i) => (
                 <Reveal key={f.title} delay={i % 3} className="feature">
@@ -261,7 +281,7 @@ function Home() {
         </section>
 
         <section className="section wrap">
-          <Reveal as="h2">For testing at every size</Reveal>
+          <Reveal as="h2">Who it's for</Reveal>
           <div className="grid two">
             {AUDIENCE.map((f, i) => (
               <Reveal key={f.title} delay={i % 2} className="feature">
@@ -361,7 +381,7 @@ function Home() {
         <section className="section wrap">
           <Reveal className="pro-cta">
             <div>
-              <h2>Scale up with Pro</h2>
+              <h2>More lanes, more people, with Pro</h2>
               <p>Unlimited lanes and devices, every lane in privvy at once, other computers and daisy chaining, Shield, and trusted HTTPS on phones. Circuit is next. $3/month, or Company plans.</p>
             </div>
             <a className="btn primary" href="/pro/">See Pro</a>

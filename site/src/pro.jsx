@@ -141,7 +141,7 @@ function Pro() {
       <main>
         <section className="hero-pro wrap">
           <h1 className="rise">localplace Pro</h1>
-          <p className="lead rise d1">The whole ecosystem, at any scale: unlimited lanes for your AI agent, every lane checked and open at once, your team testing with you, more devices, other computers, Shield and trusted HTTPS. Circuit is next. $3 a month; Company from $6 a person.</p>
+          <p className="lead rise d1">Let your agent test more, with more people: unlimited lanes for your AI agent, every lane checked and open at once, your team testing with you, more devices, other computers, Shield and trusted HTTPS. Circuit is next. $3 a month; Company from $6 a person.</p>
         </section>
 
         <section className="wrap"><Plans /></section>
