@@ -204,6 +204,15 @@ func (b *lab) cotestData(w http.ResponseWriter, l *lane, p *tester, relayed bool
 		}
 		items = append(items, e)
 	}
+	if r := b.redactor(); r != nil { // co-testers never see secrets either
+		for _, e := range items {
+			for _, k := range []string{"what", "detail"} {
+				if v, ok := e[k].(string); ok {
+					e[k] = r.Replace(v)
+				}
+			}
+		}
+	}
 	picked, needs := l.tally()
 	out := map[string]any{
 		"lane": l.Name, "running": l.running(), "pass": pass, "fail": fail,

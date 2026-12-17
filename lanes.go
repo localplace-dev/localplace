@@ -37,14 +37,16 @@ var maxPrivvyAtOnce = 1
 var remoteLaneStart func(machine string, o laneOptions) (string, error)
 
 type laneOptions struct {
-	Name    string `json:"name"`
-	Command string `json:"command"`
-	Ref     string `json:"ref"`
-	Branch  string `json:"branch"` // new branch for this lane (commits stay on it after the lane stops)
-	Dir     string `json:"dir"`
-	Setup   string `json:"setup"`
-	Port    int    `json:"port"`
-	Machine string `json:"machine"`
+	Name    string   `json:"name"`
+	Command string   `json:"command"`
+	Ref     string   `json:"ref"`
+	Branch  string   `json:"branch"` // new branch for this lane (commits stay on it after the lane stops)
+	Dir     string   `json:"dir"`
+	Setup   string   `json:"setup"`
+	Port    int      `json:"port"`
+	Machine string   `json:"machine"`
+	EnvFile string   `json:"env_file"` // KEY=VALUE file for the lane's processes; values hidden from the agent
+	Copy    []string `json:"copy"`     // files or folders copied from the project into the lane (its own data)
 }
 
 type lane struct {
@@ -61,6 +63,8 @@ type lane struct {
 	lastRun  *runResult
 	rec      []iteration // test record: memory only (record.go)
 	shots    map[int][]byte
+	env      []string           // from EnvFile, added to the lane's processes
+	secrets  map[string]string  // value -> name: hidden in everything the agent gets
 	people   map[string]*tester // co-testers by device id (cotest.go)
 	teamLink string             // the team relay link while it's open (Pro, Company)
 	joinCode string             // the end-to-end join code while it's open (Pro, Company)
@@ -301,6 +305,9 @@ func (l *lane) prepare() error {
 		l.Port = ln.Addr().(*net.TCPAddr).Port
 		ln.Close()
 	}
+	if err := l.bringIn(dir); err != nil {
+		return err
+	}
 	if s := strings.TrimSpace(l.Setup); s != "" {
 		fmt.Fprintf(l.logs, "$ %s\n", s)
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -318,7 +325,7 @@ func (l *lane) shell(ctx context.Context, command string) *exec.Cmd {
 	command = strings.ReplaceAll(command, "{port}", strconv.Itoa(l.Port))
 	c := shellCommand(ctx, command)
 	c.Dir = l.workdir
-	c.Env = append(os.Environ(), "PORT="+strconv.Itoa(l.Port), "LOCALPLACE_LANE="+l.Name)
+	c.Env = append(append(os.Environ(), l.env...), "PORT="+strconv.Itoa(l.Port), "LOCALPLACE_LANE="+l.Name)
 	return c
 }
 
