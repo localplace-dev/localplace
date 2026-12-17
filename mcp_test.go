@@ -124,8 +124,8 @@ func TestMCPListsTools(t *testing.T) {
 		}
 	}
 	if remoteLaneStart == nil {
-		if text, isErr := c.tool("lane_start", map[string]any{"name": "x", "command": "true", "machine": "pi"}); !isErr || !strings.Contains(text, "Pro") {
-			t.Fatalf("machine without Pro: %s", text)
+		if text, isErr := c.tool("lane_start", map[string]any{"name": "x", "command": "true", "machine": "pi"}); !isErr || !strings.Contains(text, "not available yet") {
+			t.Fatalf("machine: should say remote lanes are not available yet: %s", text)
 		}
 	}
 }

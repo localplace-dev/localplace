@@ -31,7 +31,7 @@ func (s *mcpServer) toolList() []tool {
 		{name: "lane_start",
 			desc: "Run a version of the app in its own lane, side by side with others: a git branch or commit (checked out in its own worktree) or a folder, " +
 				"started with its own command on its own port, and shared with the phone. Waits until it answers. " +
-				"Free: 2 lanes at once on this computer. Pro: unlimited, and lanes on other computers (machine).",
+				"Free: 2 lanes at once on this computer. Pro: unlimited. Lanes on other computers (machine) are not available yet.",
 			schema: schema([]string{"name", "command"}, map[string][2]string{
 				"name":     {"string", "short lane name: lowercase, digits, dashes (e.g. main, new-checkout)"},
 				"command":  {"string", "how to start the app. The lane's port is in $PORT and replaces {port}, e.g. \"npm run dev -- --port {port}\""},
@@ -40,7 +40,7 @@ func (s *mcpServer) toolList() []tool {
 				"dir":      {"string", "project folder (default: the folder the agent runs in). With ref: any folder in the repo; the same subfolder is used in the checkout"},
 				"setup":    {"string", "command to run first in the lane's folder, e.g. \"npm install\""},
 				"port":     {"integer", "fixed port (default: a free one)"},
-				"machine":  {"string", "Pro: run on another computer in the chain"},
+				"machine":  {"string", "another computer in the chain (not available yet)"},
 				"env_file": {"string", "KEY=VALUE file (e.g. .env.lane) added to the lane's processes. Values are never shown to you: they appear as [secret:NAME]. Values in the project's .env and .env.local are hidden too"},
 				"copy":     {"string[]", "files or folders copied from the project into the lane's own checkout, e.g. [\"dev.db\", \".env.local\"], so each lane has its own data (lanes with ref or branch)"},
 			}),
@@ -337,7 +337,7 @@ func (s *mcpServer) toolLaneStart(args json.RawMessage) (string, error) {
 	}
 	if o.Machine != "" {
 		if remoteLaneStart == nil {
-			return "", fmt.Errorf("lanes on other computers are part of localplace Pro: https://localplace.dev/pro/")
+			return "", fmt.Errorf("lanes on other computers are not available yet. Run the lane on this computer (leave out machine)")
 		}
 		return remoteLaneStart(o.Machine, o)
 	}

@@ -137,7 +137,7 @@ func (b *lab) startLane(o laneOptions) (*lane, error) {
 	}
 	if maxLanes > 0 && len(b.lanes) >= maxLanes {
 		b.mu.Unlock()
-		return nil, fmt.Errorf("the free version runs %d lanes at once. Stop one, or get localplace Pro for unlimited lanes and lanes on other computers: https://localplace.dev/pro/", maxLanes)
+		return nil, fmt.Errorf("the free version runs %d lanes at once. Stop one, or get localplace Pro for unlimited lanes: https://localplace.dev/pro/", maxLanes)
 	}
 	l := &lane{laneOptions: o, logs: &ringBuf{max: 64 << 10}, exited: make(chan struct{}), started: time.Now()}
 	b.lanes[o.Name] = l // reserve the name while starting
