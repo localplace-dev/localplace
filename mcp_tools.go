@@ -69,10 +69,12 @@ func (s *mcpServer) toolList() []tool {
 			}),
 			run: s.toolCompare},
 		{name: "open_privvy",
-			desc: "Open a lane or port in a clean privvy window on this computer (no cookies, cache or logins), for the user to look at as a first-time visitor.",
-			schema: schema([]string{"target"}, map[string][2]string{
-				"target": {"string", "lane name or port"},
-				"path":   {"string", "page path (default /)"},
+			desc: "Open lanes or ports in clean privvy windows on this computer (no cookies, cache or logins), for the user to look at as a first-time visitor. " +
+				"Free: one at a time. Pro: several at once (e.g. every lane side by side).",
+			schema: schema(nil, map[string][2]string{
+				"target":  {"string", "lane name or port"},
+				"targets": {"string[]", "several lane names or ports to open at once (Pro)"},
+				"path":    {"string", "page path (default /)"},
 			}),
 			run: s.toolOpenPrivvy},
 	}
@@ -477,15 +479,22 @@ func diffSummary(a, b []byte) string {
 
 func (s *mcpServer) toolOpenPrivvy(args json.RawMessage) (string, error) {
 	a, err := parse[struct {
-		Target string
-		Path   string
+		Target  string
+		Targets []string
+		Path    string
 	}](args)
 	if err != nil {
 		return "", err
 	}
-	port, what, err := s.resolve(a.Target)
-	if err != nil {
-		return "", err
+	targets := a.Targets
+	if a.Target != "" {
+		targets = append([]string{a.Target}, targets...)
+	}
+	if len(targets) == 0 {
+		return "", fmt.Errorf("give a target (lane name or port) or targets")
+	}
+	if maxPrivvyAtOnce > 0 && len(targets) > maxPrivvyAtOnce {
+		return "", fmt.Errorf("the free version opens one app in privvy at a time. localplace Pro opens several at once (every lane side by side): https://localplace.dev/pro/")
 	}
 	path := a.Path
 	if path == "" {
@@ -494,8 +503,16 @@ func (s *mcpServer) toolOpenPrivvy(args json.RawMessage) (string, error) {
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
-	if err := openInPrivvy(fmt.Sprintf("http://localhost:%d%s", port, path)); err != nil {
-		return "", err
+	var opened []string
+	for _, t := range targets {
+		port, what, err := s.resolve(t)
+		if err != nil {
+			return "", err
+		}
+		if err := openInPrivvy(fmt.Sprintf("http://localhost:%d%s", port, path)); err != nil {
+			return "", err
+		}
+		opened = append(opened, what+path)
 	}
-	return fmt.Sprintf("Opened %s%s in a clean privvy window on this computer.", what, path), nil
+	return fmt.Sprintf("Opened in clean privvy windows on this computer: %s.", strings.Join(opened, ", ")), nil
 }

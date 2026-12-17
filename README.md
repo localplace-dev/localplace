@@ -141,10 +141,11 @@ Other agents: run `localplace mcp` as a stdio MCP server. Tools:
 | `lanes` / `lane_logs` / `lane_stop` | Manage lanes and read their server output |
 | `check` | Load a page from a lane or port: status, time, size, title |
 | `compare` | Load the same pages from two or more lanes and report what differs |
-| `open_privvy` | Open a lane in a clean privvy window for you to look at |
+| `open_privvy` | Open lanes in clean privvy windows for you to look at (Pro: several at once, e.g. every lane side by side) |
 | `apps` | Running dev servers, lanes, shares and paired phones |
 
-Free: 2 lanes at once on this computer, one phone per app. Pro: unlimited lanes, more devices,
+Free: 2 lanes at once on this computer, one phone per app, one privvy window at a time. Pro: unlimited
+lanes, several privvy windows at once, more devices,
 and (coming) lanes on other computers in your chain. Everything a session starts stops when the
 agent disconnects; lane worktrees are removed.
 

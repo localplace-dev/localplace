@@ -107,6 +107,11 @@ func TestMCPListsTools(t *testing.T) {
 	if _, isErr := c.tool("check", map[string]any{"target": "nope"}); !isErr {
 		t.Fatal("check on an unknown lane should be an error")
 	}
+	if maxPrivvyAtOnce == 1 {
+		if text, isErr := c.tool("open_privvy", map[string]any{"targets": []string{"3000", "3001"}}); !isErr || !strings.Contains(text, "Pro") {
+			t.Fatalf("free: opening two at once should point to Pro: %s", text)
+		}
+	}
 	if remoteLaneStart == nil {
 		if text, isErr := c.tool("lane_start", map[string]any{"name": "x", "command": "true", "machine": "pi"}); !isErr || !strings.Contains(text, "Pro") {
 			t.Fatalf("machine without Pro: %s", text)

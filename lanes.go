@@ -26,6 +26,10 @@ import (
 // version runs 2 on this computer; localplace Pro sets 0.
 var maxLanes = 2
 
+// maxPrivvyAtOnce is how many apps open_privvy opens in one go; 0 means no
+// limit. Free: 1. localplace Pro: several at once (0).
+var maxPrivvyAtOnce = 1
+
 // remoteLaneStart runs a lane on another computer in the chain. Pro only.
 var remoteLaneStart func(machine string, o laneOptions) (string, error)
 
