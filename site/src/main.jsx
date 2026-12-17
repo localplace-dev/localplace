@@ -21,26 +21,39 @@ const ECOSYSTEM = [
   { role: "Runs it", name: "localplace", icon: "/icon.svg", href: "#install",
     text: "Puts the app on your computer's localhost onto your phone, tablet and other machines, over your own network. Only devices you pair get in." },
   { role: "Tests it", name: "Lanes", glyph: "lanes", href: "#agents",
-    text: "You or your AI agent run every version side by side: each branch in its own checkout, port and phone link. Then check them and compare them." },
+    text: "You or your AI agent run every version side by side: each branch in its own checkout, port, data and phone link, with a record of everything tried on it." },
   { role: "Opens it", name: "privvy", icon: "/privvy-icon.svg", href: "/privvy/",
-    text: "A private browser where every window is a first-time visitor: no cookies, no cache, no logins, trackers blocked. Nothing kept when it closes." },
+    text: "A private browser where every window is a first-time visitor: no cookies, no cache, no logins, trackers blocked. Every lane opens as a tab, with its test record beside it. Nothing kept." },
   { role: "Connects it", name: "Circuit", glyph: "split", soon: true, href: "#circuit",
     text: "A closed circuit between your machines, powered by Scatter: your traffic is split into scrambled pieces across every network you're on." },
 ];
 
+const LOOP = [
+  { icon: "lanes", title: "Run", text: "Every version starts in its own lane: its own branch, port, data and secrets." },
+  { icon: "eye", title: "Test", text: "Each one is used like a real visitor in a clean privvy window: clicked through, checked at phone and desktop size, re-tested on every change." },
+  { icon: "compare", title: "Compare", text: "Side by side, with the changed pixels highlighted and a record of every test on every version." },
+  { icon: "qr", title: "Decide together", text: "You and your team try them on your phones, leave notes and votes, and pick the winner. Your notes reach the agent on its next step." },
+];
+
 const AGENT = [
-  { icon: "lanes", title: "Run every version side by side",
-    text: "Each lane is a branch or commit in its own checkout, on its own port, with its own dev server." },
-  { icon: "compare", title: "Test versions against each other",
-    text: "Load the same pages from every lane and see exactly what changed: status, speed, size, content." },
-  { icon: "eye", title: "See what it built",
-    text: "look: screenshots at phone and desktop size, plus console errors, failed requests and layout problems." },
-  { icon: "qr", title: "Show you on your phone",
-    text: "Your agent hands you a QR code for any lane. Scan it and test on the real device." },
-  { icon: "check", title: "Open it clean in privvy",
-    text: "A first-visit view on your computer. Pro opens and looks at every lane at once." },
-  { icon: "erase", title: "Clean up after itself",
-    text: "When the agent disconnects, servers stop, phone links die and checkouts are removed." },
+  { icon: "lanes", title: "Every version side by side",
+    text: "Each lane is a branch or commit in its own checkout, on its own port, with its own dev server and its own copy of your local data." },
+  { icon: "check", title: "Use the app like a person",
+    text: "act clicks, types and submits in a hidden clean privvy window, follows links, and returns the page text and what broke. A whole sign-up or checkout in one call." },
+  { icon: "eye", title: "See and compare what it built",
+    text: "look: screenshots at phone and desktop size plus console errors, failed requests and layout problems. look_diff: two versions, changed pixels in red." },
+  { icon: "refresh", title: "Knows when something breaks",
+    text: "lane_watch re-runs tests after every edit and tells the agent the moment they start failing. lane_ci reads GitHub's checks for the branch." },
+  { icon: "file", title: "Remembers what it tried",
+    text: "Every test, page check and note is kept per lane. brief hands a fresh session the whole project in a couple of thousand tokens." },
+  { icon: "key", title: "Uses secrets without seeing them",
+    text: "API keys from your .env go into each lane and come back as [secret:NAME] in everything the agent reads." },
+  { icon: "phone", title: "Keeps you in the loop",
+    text: "Watch every lane as a tab in privvy. Tell the agent what you think of a version, pick one, or run its tests again, right from the panel." },
+  { icon: "chain", title: "Tests with your team",
+    text: "Teammates scan a lane's code, use it on their phones and leave notes and votes. They reach the agent as feedback, never as instructions." },
+  { icon: "erase", title: "Cleans up after itself",
+    text: "When the agent disconnects, servers stop, phone links die and checkouts are removed. Work that isn't committed is kept." },
 ];
 
 const AUDIENCE = [
@@ -49,9 +62,9 @@ const AUDIENCE = [
   { icon: "check", title: "QA and testers",
     text: "Every privvy window starts clean, so you test logged-out flows and first visits for real. Pair each test device on its own." },
   { icon: "chain", title: "Teams and companies",
-    text: "Reach staging boxes, a Raspberry Pi or a teammate's machine, and chain them across Windows, Mac and Linux. Company plans for whole teams." },
+    text: "Test a branch together before it merges: everyone scans the lane's code, tries it on their phone, and leaves notes the AI agent hears. Company plans let teammates join from anywhere, end to end." },
   { icon: "file", title: "AI coding agents",
-    text: "localplace mcp gives Claude Code, Cursor and other agents a lab on your machines: lanes, checks, comparisons and phone links." },
+    text: "localplace mcp gives Claude Code, Cursor and other agents a lab on your machines: lanes, act, look, test records, secrets kept out of sight, and phone links." },
 ];
 
 const STEPS = [
@@ -166,9 +179,9 @@ function Home() {
       <main>
         <section className="hero wrap">
           <div className="hero-copy rise">
-            <p className="eyebrow">Secure local building for developers and their AI agents</p>
+            <p className="eyebrow">A local dev ecosystem for developers and their AI agents</p>
             <h1>Build better<br /><span className="at"><picture><source srcSet="/logo-dark.svg" media="(prefers-color-scheme: dark)" /><img src="/logo.svg" alt="@" width="120" height="120" /></picture></span> localplace</h1>
-            <p className="lead">Run every version of your app side by side, test it on real phones and in a clean browser, and let your AI agent check and compare it, all on your own machines. Nothing exposed. No cloud in the middle.</p>
+            <p className="lead">localplace runs every version of your app side by side, privvy is the clean browser you test them in, and your AI agent works inside both. You and your team pick the winner. Everything stays on your own machines.</p>
             <div className="cta">
               {mainFile
                 ? <a className="btn primary" href={`${DL}/${mainFile}`}>Download for {INSTALL[os].label}</a>
@@ -181,8 +194,8 @@ function Home() {
         </section>
 
         <section className="section wrap" id="ecosystem">
-          <Reveal as="h2">One system for building safely</Reveal>
-          <Reveal as="p" className="sub">Most ways of testing on a phone put your dev server on the internet or open it to everyone on the Wi-Fi. Ours keep everything between your own machines.</Reveal>
+          <Reveal as="h2">One ecosystem, built to work together</Reveal>
+          <Reveal as="p" className="sub">Each part works on its own. Together they make one loop: run every version, test it like a real visitor, compare, and decide together. Most tools put your dev server on the internet to do this. Ours keep it between your own machines.</Reveal>
           <div className="eco">
             {ECOSYSTEM.map((e, i) => (
               <Reveal key={e.name} delay={i} className="eco-card">
@@ -198,10 +211,22 @@ function Home() {
           </div>
         </section>
 
+        <section className="section wrap" id="loop">
+          <Reveal as="h2">Run, test, compare, decide</Reveal>
+          <div className="grid two">
+            {LOOP.map((f, i) => (
+              <Reveal key={f.title} delay={i % 2} className="feature">
+                <Icon name={f.icon} />
+                <div><h3><span className="muted">{i + 1}.</span> {f.title}</h3><p>{f.text}</p></div>
+              </Reveal>
+            ))}
+          </div>
+        </section>
+
         <section className="section band" id="agents">
           <div className="wrap">
-            <Reveal as="h2">A secure lab for your AI agent</Reveal>
-            <Reveal as="p" className="sub">Agents write code fast, then test one version in one place. With <code>localplace mcp</code>, Claude Code, Cursor and other agents run every version side by side on your machines and test them against each other.</Reveal>
+            <Reveal as="h2">Built for how AI agents work</Reveal>
+            <Reveal as="p" className="sub">We asked Claude what would make its work better, and built that. With <code>localplace mcp</code>, Claude Code, Cursor and other agents test every version the way a person would, remember what they tried, and keep you and your team in the loop.</Reveal>
             <div className="grid">
               {AGENT.map((f, i) => (
                 <Reveal key={f.title} delay={i % 3} className="feature">
@@ -212,7 +237,7 @@ function Home() {
             </div>
             <Reveal as="h3" className="cmd-title">Add it to Claude Code</Reveal>
             <Reveal><Cmd>{MCP_ADD}</Cmd></Reveal>
-            <Reveal as="p" className="muted small">Other agents: run <code>localplace mcp</code> as a stdio MCP server. Free: 2 lanes at once on this computer, one phone per app, and look at one lane at a time (screenshots on macOS for now). <a href="/pro/">Pro</a>: unlimited lanes, look at and open every lane at once, and soon lanes on your other computers. Lanes are separate checkouts, ports and processes on your own machine.</Reveal>
+            <Reveal as="p" className="muted small">Other agents: run <code>localplace mcp</code> as a stdio MCP server. Free: 2 lanes at once on this computer, one phone per app, and look at one lane at a time (look and act use privvy on macOS for now). <a href="/pro/">Pro</a>: unlimited lanes, every lane looked at and opened at once, and co-testers on your network. Company: teammates join lanes from anywhere, end to end. Lanes are separate checkouts, ports and processes on your own machine, not sandboxes.</Reveal>
           </div>
         </section>
 

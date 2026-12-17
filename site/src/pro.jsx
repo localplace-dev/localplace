@@ -18,6 +18,10 @@ const PRO_FEATURES = [
     text: "localplace mcp runs as many versions side by side as your machine can handle (free runs 2). Lanes on your other computers in the chain are coming next." },
   { icon: "eye", title: "Look at and open every lane at once",
     text: "Your agent screenshots and checks every lane in one go, and opens them all in clean privvy windows side by side. The free version does one at a time." },
+  { icon: "chain", title: "Test together on your network",
+    text: "Anyone you let scan a lane's code can try it on their phone and leave notes and votes that reach your AI agent as feedback. Free is your own phone." },
+  { icon: "lock", title: "Company: join a lane from anywhere",
+    text: "People on your Company plan run localplace join and open your lane in privvy from anywhere, end to end through Scatter. Only that one lane is reachable." },
   { icon: "phone", title: "More devices",
     text: "Pair as many phones and tablets as you like, each with its own key. Free pairs one phone per app." },
   { icon: "chain", title: "Other computers and chains",
@@ -109,6 +113,10 @@ const COMPARE = [
   ["Lanes running at once", "2", "Unlimited"],
   ["Open lanes in privvy", "One at a time", "Several at once"],
   ["look: screenshots + problems for your agent", "One lane at a time", "Every lane at once"],
+  ["act, look_diff, lane_watch, lane_ci", true, true],
+  ["Test record, brief, secrets kept out of the agent's sight", true, true],
+  ["Co-testers who can leave notes for the agent", "Your own phone", "Anyone on your network"],
+  ["Join a lane from anywhere, end to end", false, "Company"],
   ["Circuit + Scatter", false, "When it ships"],
 ];
 
@@ -133,7 +141,7 @@ function Pro() {
       <main>
         <section className="hero-pro wrap">
           <h1 className="rise">localplace Pro</h1>
-          <p className="lead rise d1">Build better at any scale: unlimited lanes for your AI agent, every lane in privvy at once, more devices, other computers and daisy chaining, Shield and trusted HTTPS. Circuit is next. $3 a month.</p>
+          <p className="lead rise d1">The whole ecosystem, at any scale: unlimited lanes for your AI agent, every lane checked and open at once, your team testing with you, more devices, other computers, Shield and trusted HTTPS. Circuit is next. $3 a month; Company from $6 a person.</p>
         </section>
 
         <section className="wrap"><Plans /></section>
