@@ -144,7 +144,10 @@ func (s *mcpServer) toolLook(args json.RawMessage) ([]map[string]any, error) {
 	for _, sh := range shots {
 		s.meter.did("look", 1, int64(sh.repBytes))
 		if l := s.lab.lane(strings.TrimPrefix(sh.what, "lane ")); l != nil && strings.HasPrefix(sh.what, "lane ") {
-			l.note("look", path+" "+sh.size.name, sh.clean(), 0, sh.problems())
+			n := l.note("look", path+" "+sh.size.name, sh.clean(), 0, sh.problems())
+			if ts := tiles(sh.png, sh.size.height); len(ts) > 0 {
+				l.keepShot(n, ts[0])
+			}
 		}
 		if sh.png != nil {
 			s.meter.readImage("look", sh.png)

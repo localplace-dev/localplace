@@ -86,8 +86,13 @@ func (c *mcpClient) call(method string, params any) map[string]any {
 func (c *mcpClient) tool(name string, args map[string]any) (string, bool) {
 	c.t.Helper()
 	r := c.call("tools/call", map[string]any{"name": name, "arguments": args})
-	content := r["content"].([]any)[0].(map[string]any)
-	return content["text"].(string), r["isError"] == true
+	var texts []string // every text block: the user's panel notes ride along as an extra one
+	for _, c := range r["content"].([]any) {
+		if t, ok := c.(map[string]any)["text"].(string); ok {
+			texts = append(texts, t)
+		}
+	}
+	return strings.Join(texts, "\n"), r["isError"] == true
 }
 
 func TestMCPListsTools(t *testing.T) {

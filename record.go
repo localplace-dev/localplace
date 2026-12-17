@@ -23,11 +23,22 @@ type iteration struct {
 	OK     bool          `json:"ok"`
 	Took   time.Duration `json:"took"`
 	Detail string        `json:"detail"`
-	Rev    string        `json:"rev"` // the code it was tested on: commit, + "*" if edited since
+	Rev    string        `json:"rev"`  // the code it was tested on: commit, + "*" if edited since
+	By     string        `json:"by"`   // "you" (the person, from the panel) or "agent"; empty for tests
+	Shot   bool          `json:"shot"` // a look with a screenshot kept in memory
 }
 
-// note adds a step to the lane's record.
-func (l *lane) note(kind, what string, ok bool, took time.Duration, detail string) {
+// Kinds that are tests (the rest are words and decisions).
+func isTest(kind string) bool { return kind == "run" || kind == "look" || kind == "check" }
+
+const maxShots = 20 // screenshots kept per lane
+
+// note adds a step to the lane's record and returns its number.
+func (l *lane) note(kind, what string, ok bool, took time.Duration, detail string) int {
+	return l.add(iteration{Kind: kind, What: what, OK: ok, Took: took, Detail: detail})
+}
+
+func (l *lane) add(it iteration) int {
 	rev := ""
 	if l.worktree != "" {
 		rev, _ = git(l.worktree, "rev-parse", "--short", "HEAD")
@@ -38,10 +49,55 @@ func (l *lane) note(kind, what string, ok bool, took time.Duration, detail strin
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.seq++
-	l.rec = append(l.rec, iteration{N: l.seq, When: time.Now(), Kind: kind, What: what, OK: ok, Took: took, Detail: detail, Rev: rev})
+	it.N, it.When, it.Rev = l.seq, time.Now(), rev
+	l.rec = append(l.rec, it)
 	if len(l.rec) > maxRecord {
 		l.rec = l.rec[len(l.rec)-maxRecord:]
 	}
+	return it.N
+}
+
+// keepShot keeps the screenshot a look step saw (memory only, the last few).
+func (l *lane) keepShot(n int, png []byte) {
+	if len(png) == 0 {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.shots == nil {
+		l.shots = map[int][]byte{}
+	}
+	l.shots[n] = png
+	for len(l.shots) > maxShots {
+		oldest := n
+		for k := range l.shots {
+			oldest = min(oldest, k)
+		}
+		delete(l.shots, oldest)
+	}
+	for i := range l.rec {
+		if l.rec[i].N == n {
+			l.rec[i].Shot = true
+		}
+	}
+}
+
+func (l *lane) shot(n int) []byte {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.shots[n]
+}
+
+// verdict is what the person decided about this lane in the panel, if anything.
+func (l *lane) verdict() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i := len(l.rec) - 1; i >= 0; i-- {
+		if l.rec[i].Kind == "verdict" {
+			return l.rec[i].What
+		}
+	}
+	return ""
 }
 
 func (l *lane) record() []iteration {
@@ -55,7 +111,7 @@ func (it iteration) line() string {
 	if !it.OK {
 		mark = "FAIL"
 	}
-	if it.Kind == "note" || it.Kind == "commit" {
+	if !isTest(it.Kind) {
 		mark = "    "
 	}
 	s := fmt.Sprintf("#%-3d %s %-6s %s", it.N, mark, it.Kind, it.What)
@@ -77,7 +133,7 @@ func latest(rec []iteration) []iteration {
 	last := map[string]int{}
 	var keys []string
 	for i, it := range rec {
-		if it.Kind == "note" || it.Kind == "commit" {
+		if !isTest(it.Kind) {
 			continue
 		}
 		k := it.Kind + " " + it.What
@@ -135,7 +191,7 @@ func (s *mcpServer) toolLaneNote(args json.RawMessage) (string, error) {
 	if strings.TrimSpace(a.Text) == "" {
 		return "", fmt.Errorf("text is required")
 	}
-	l.note("note", strings.TrimSpace(a.Text), true, 0, "")
+	l.add(iteration{Kind: "note", What: strings.TrimSpace(a.Text), OK: true, By: "agent"})
 	return "Noted in lane " + a.Name + ".", nil
 }
 
@@ -168,8 +224,15 @@ func (s *mcpServer) toolLaneReport(args json.RawMessage) (string, error) {
 	}
 	var notes []string
 	for _, it := range rec {
-		if it.Kind == "note" {
-			notes = append(notes, "  #"+fmt.Sprint(it.N)+" "+it.What)
+		switch it.Kind {
+		case "note":
+			who := "agent"
+			if it.By == "you" {
+				who = "the user"
+			}
+			notes = append(notes, fmt.Sprintf("  #%d %s: %s", it.N, who, it.What))
+		case "verdict":
+			notes = append(notes, fmt.Sprintf("  #%d the user marked this lane: %s", it.N, it.What))
 		}
 	}
 	if len(notes) > 0 {
@@ -193,7 +256,7 @@ func (s *mcpServer) toolLanesReport(json.RawMessage) (string, error) {
 		return "No lanes running.", nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%-16s %6s %7s %7s  %s\n", "lane", "steps", "passing", "failing", "change")
+	fmt.Fprintf(&b, "%-16s %6s %7s %7s  %-22s %s\n", "lane", "steps", "passing", "failing", "change", "user")
 	for _, l := range ls {
 		rec := l.record()
 		pass, fail := 0, 0
@@ -204,7 +267,11 @@ func (s *mcpServer) toolLanesReport(json.RawMessage) (string, error) {
 				fail++
 			}
 		}
-		fmt.Fprintf(&b, "%-16s %6d %7d %7d  %s\n", l.Name, len(rec), pass, fail, l.diffSize())
+		user := l.verdict()
+		if user == "" {
+			user = "-"
+		}
+		fmt.Fprintf(&b, "%-16s %6d %7d %7d  %-22s %s\n", l.Name, len(rec), pass, fail, l.diffSize(), user)
 	}
 	b.WriteString("\nFailing tests now:\n")
 	any := false

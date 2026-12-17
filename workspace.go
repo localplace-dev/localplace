@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -102,6 +104,82 @@ func (w *workspace) dash(rw http.ResponseWriter) {
 	json.NewEncoder(rw).Encode(map[string]any{"lanes": lanes, "privvyOpen": open})
 }
 
+// act is what the person does in a lane's panel: a note for the agent, a
+// pick, "needs work", or running the last command again.
+func (w *workspace) act(rw http.ResponseWriter, r *http.Request, name string) {
+	// Only the panel's own script: other pages can't send this header
+	// without a CORS preflight, which we never allow.
+	if r.Method != http.MethodPost || r.Header.Get("X-Localplace") != "1" {
+		http.Error(rw, "not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	l := w.lab.lane(name)
+	if l == nil {
+		http.Error(rw, `{"error":"lane stopped"}`, http.StatusNotFound)
+		return
+	}
+	var a struct{ Action, Text string }
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&a); err != nil {
+		http.Error(rw, "bad request", http.StatusBadRequest)
+		return
+	}
+	text := strings.TrimSpace(a.Text)
+	switch a.Action {
+	case "note":
+		if text == "" {
+			http.Error(rw, "empty note", http.StatusBadRequest)
+			return
+		}
+		l.add(iteration{Kind: "note", What: text, OK: true, By: "you"})
+		w.lab.tell(fmt.Sprintf("on lane %s: %q", name, text))
+	case "pick":
+		l.add(iteration{Kind: "verdict", What: "picked", OK: true, By: "you"})
+		w.lab.tell(fmt.Sprintf("picked lane %s as the version to keep", name))
+	case "needs-work":
+		l.add(iteration{Kind: "verdict", What: "needs work", OK: false, By: "you"})
+		w.lab.tell(fmt.Sprintf("marked lane %s as needs work", name))
+	case "rerun":
+		l.mu.Lock()
+		last := l.lastRun
+		l.mu.Unlock()
+		if last == nil {
+			http.Error(rw, "nothing to run again", http.StatusBadRequest)
+			return
+		}
+		go func() { // runIn records the result; the panel shows it
+			r := l.runIn(last.Command, 0)
+			st := "passed"
+			if r.ExitCode != 0 {
+				st = fmt.Sprintf("failed (exit %d)", r.ExitCode)
+			}
+			w.lab.tell(fmt.Sprintf("ran `%s` again in lane %s: %s", last.Command, name, st))
+		}()
+	default:
+		http.Error(rw, "unknown action", http.StatusBadRequest)
+		return
+	}
+	rw.Header().Set("Content-Type", "application/json")
+	fmt.Fprint(rw, `{"ok":true}`)
+}
+
+// serveShot sends a screenshot a look step kept: "<lane>/shot/<n>".
+func (w *workspace) serveShot(rw http.ResponseWriter, rest string) {
+	name, num, _ := strings.Cut(rest, "/shot/")
+	n, err := strconv.Atoi(num)
+	l := w.lab.lane(name)
+	if err != nil || l == nil {
+		http.NotFound(rw, nil)
+		return
+	}
+	png := l.shot(n)
+	if png == nil {
+		http.NotFound(rw, nil)
+		return
+	}
+	rw.Header().Set("Content-Type", "image/png")
+	rw.Write(png)
+}
+
 func (w *workspace) setFocus(name string) {
 	w.mu.Lock()
 	w.focus = name
@@ -128,11 +206,15 @@ func (w *workspace) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	case p == "/ws/panel.css":
 		rw.Header().Set("Content-Type", "text/css; charset=utf-8")
 		fmt.Fprint(rw, panelCSS)
+	case strings.HasPrefix(p, "/ws/panel/") && strings.HasSuffix(p, "/act"):
+		w.act(rw, r, strings.TrimSuffix(strings.TrimPrefix(p, "/ws/panel/"), "/act"))
+	case strings.HasPrefix(p, "/ws/panel/") && strings.Contains(p, "/shot/"):
+		w.serveShot(rw, strings.TrimPrefix(p, "/ws/panel/"))
 	case strings.HasPrefix(p, "/ws/panel/") && strings.HasSuffix(p, "/data"):
 		w.panelData(rw, strings.TrimSuffix(strings.TrimPrefix(p, "/ws/panel/"), "/data"))
 	case strings.HasPrefix(p, "/ws/panel/"):
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
-		rw.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'")
+		rw.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'")
 		name := strings.TrimPrefix(p, "/ws/panel/")
 		if !laneName.MatchString(name) {
 			http.NotFound(rw, r)
@@ -175,65 +257,130 @@ func (w *workspace) panelData(rw http.ResponseWriter, name string) {
 		http.Error(rw, `{"error":"lane stopped"}`, http.StatusNotFound)
 		return
 	}
-	status := ""
+	files := ""
 	if l.worktree != "" {
-		status, _ = git(l.worktree, "status", "--short", "--branch")
-	}
-	d := map[string]any{
-		"name": l.Name, "branch": l.Branch, "ref": l.Ref, "path": l.workdir, "port": l.Port,
-		"running": l.running(), "git": status, "logs": l.logs.tail(80),
-		"up": time.Since(l.started).Round(time.Second).String(),
+		files, _ = git(l.worktree, "status", "--short")
 	}
 	rec := l.record()
+	pass, fail := 0, 0
+	for _, it := range latest(rec) {
+		if it.OK {
+			pass++
+		} else {
+			fail++
+		}
+	}
 	if len(rec) > 60 {
 		rec = rec[len(rec)-60:]
 	}
 	items := make([]map[string]any, 0, len(rec))
 	for i := len(rec) - 1; i >= 0; i-- { // newest first
 		it := rec[i]
-		items = append(items, map[string]any{"n": it.N, "kind": it.Kind, "what": it.What, "ok": it.OK,
-			"detail": it.Detail, "rev": it.Rev, "ago": time.Since(it.When).Round(time.Second).String()})
+		items = append(items, map[string]any{"n": it.N, "kind": it.Kind, "what": it.What, "ok": it.OK, "by": it.By,
+			"shot": it.Shot, "detail": it.Detail, "rev": it.Rev, "when": it.When.UnixMilli()})
 	}
-	d["record"] = items
-	d["change"] = l.diffSize()
+	d := map[string]any{
+		"name": l.Name, "branch": l.Branch, "ref": l.Ref, "path": l.workdir, "port": l.Port,
+		"running": l.running(), "files": files, "logs": l.logs.tail(80), "change": l.diffSize(),
+		"pass": pass, "fail": fail, "verdict": l.verdict(), "record": items,
+	}
 	l.mu.Lock()
 	if r := l.lastRun; r != nil {
 		d["lastRun"] = map[string]any{"command": r.Command, "exit": r.ExitCode, "timedOut": r.TimedOut,
-			"took": r.Duration.String(), "ago": time.Since(r.When).Round(time.Second).String(), "output": tailLines(r.Output, 40)}
+			"took": r.Duration.Round(10 * time.Millisecond).String(), "when": r.When.UnixMilli(), "output": tailLines(r.Output, 40)}
 	}
 	l.mu.Unlock()
 	rw.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(rw).Encode(d)
 }
 
+// The lane panel: what the person sees beside each version in privvy, and
+// where they talk to the agent about it. Everything is built with
+// textContent; nothing from the lane is ever parsed as HTML.
 const panelHTML = `<!doctype html><html><head><meta charset="utf-8"><title>%[1]s</title>
 <link rel="stylesheet" href="/ws/panel.css?t=TOKEN"></head>
-<body data-lane="%[1]s"><header><b id="name">%[1]s</b> <span id="state" class="pill">…</span></header>
-<section><h2>Branch</h2><div id="branch" class="mono"></div><div id="path" class="mono muted small"></div></section>
-<section><h2>Changes <span id="change" class="muted small"></span></h2><pre id="git"></pre></section>
-<section><h2>Test record</h2><div class="muted small">Kept here only. Gone when the lane stops.</div><ol id="rec"></ol></section>
-<section><h2>Last command</h2><div id="runhead" class="small"></div><pre id="run"></pre></section>
-<section><h2>Server output</h2><pre id="logs"></pre></section>
+<body data-lane="%[1]s">
+<header><div class="row"><span id="dot" class="dot"></span><b id="name">%[1]s</b><span id="verdict" class="pill" hidden></span><span id="tests" class="pill"></span></div>
+<div id="sub" class="muted small"></div></header>
+<section class="talk"><label for="note" class="small muted">Tell the agent about this version</label>
+<textarea id="note" rows="2" placeholder="The prices feel cramped on desktop"></textarea>
+<div class="actions"><button id="send" type="button">Send note</button><button id="pick" type="button">Pick this one</button><button id="nope" type="button" title="Needs work">Needs work</button></div>
+<div id="said" class="small muted" role="status"></div></section>
+<section><h2>Test record</h2><ol id="rec"></ol></section>
+<details id="d-files"><summary>Changes <span id="change" class="muted"></span></summary><pre id="files"></pre></details>
+<details id="d-run"><summary>Last command <span id="runhead" class="muted"></span></summary><button id="rerun" type="button" class="small-btn">Run again</button><pre id="run"></pre></details>
+<details id="d-logs"><summary>Server output</summary><pre id="logs"></pre></details>
+<p class="foot muted small">Kept here only. Gone when the lane stops.</p>
 <script src="/ws/panel.js?t=TOKEN"></script></body></html>`
 
-const panelCSS = `:root{color-scheme:light dark;--fg:#e9edf5;--muted:#8a93a6;--bg:#12151d;--line:#232838;--ok:#3ddc84;--bad:#ff6b6b;--acc:#5b9bff}
+const panelCSS = `:root{color-scheme:light dark;--fg:#e9edf5;--muted:#8a93a6;--bg:#12151d;--card:#181c26;--line:#232838;--ok:#3ddc84;--bad:#ff6b6b;--acc:#5b9bff;--you:#c792ff}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 -apple-system,system-ui,Segoe UI,sans-serif}
-header{position:sticky;top:0;background:var(--bg);padding:12px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
-header b{font-size:15px}section{padding:10px 14px;border-bottom:1px solid var(--line)}h2{margin:0 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
-pre{margin:0;white-space:pre-wrap;word-break:break-word;font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#cfd6e4;max-height:260px;overflow:auto}
-.mono{font-family:ui-monospace,Menlo,Consolas,monospace}.muted{color:var(--muted)}.small{font-size:11.5px}
-ol{margin:6px 0 0;padding:0;list-style:none;max-height:300px;overflow:auto}ol li{padding:4px 0;border-top:1px solid var(--line);font-size:11.5px}ol li .k{display:inline-block;min-width:46px;color:var(--muted)}ol li .d{display:block;color:var(--muted);word-break:break-word}
-.pill{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line)}.ok{color:var(--ok);border-color:var(--ok)}.bad{color:var(--bad);border-color:var(--bad)}`
+header{position:sticky;top:0;z-index:2;background:var(--bg);padding:12px 14px 10px;border-bottom:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:center}.row b{font:600 14px ui-monospace,Menlo,Consolas,monospace;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}.dot.off{background:var(--bad)}
+#sub{margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+section,details{padding:10px 14px;border-bottom:1px solid var(--line)}
+h2{margin:0 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);font-weight:600}
+.talk label{display:block;margin-bottom:6px}
+textarea{width:100%;resize:vertical;min-height:44px;font:13px/1.4 inherit;font-family:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px}
+textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.actions{display:flex;gap:6px;margin-top:8px}
+button{font:600 12.5px/1 inherit;font-family:inherit;height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+#send{flex:1;background:var(--acc);border-color:var(--acc);color:#0b0f17}#pick{flex:1}
+#pick.on{border-color:var(--ok);color:var(--ok)}#nope.on{border-color:var(--bad);color:var(--bad)}
+.small-btn{height:26px;margin:4px 0 6px}
+#said{min-height:16px;margin-top:6px}
+ol{margin:0;padding:0;list-style:none}
+ol li{padding:7px 0;border-top:1px solid var(--line)}ol li:first-child{border-top:0}
+.who{font-size:11px;font-weight:700;margin-right:6px;letter-spacing:.02em}.who.you{color:var(--you)}.who.agent{color:var(--acc)}
+.mark{font-weight:700;margin-right:4px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.meta{display:block;color:var(--muted);font-size:11.5px;margin-top:2px;word-break:break-word}
+.meta a{color:var(--acc);cursor:pointer;text-decoration:none}
+li img{display:block;width:100%;margin-top:6px;border-radius:6px;border:1px solid var(--line)}
+summary{cursor:pointer;font-size:12px;color:var(--fg);font-weight:600}
+pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-word;font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#cfd6e4;max-height:240px;overflow:auto}
+.pill{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.pill.ok{border-color:var(--ok)}.pill.bad{border-color:var(--bad)}
+.muted{color:var(--muted)}.small{font-size:11.5px}.foot{padding:8px 14px;margin:0}
+@media (prefers-color-scheme:light){:root{--fg:#16181d;--muted:#5f6672;--bg:#f7f8fa;--card:#fff;--line:#e2e5ea;--ok:#1a7f37;--bad:#cf222e;--acc:#1f6feb;--you:#8250df}pre{color:#30343c}#send{color:#fff}}`
 
-const panelJS = `(function(){var lane=document.body.dataset.lane,t=new URLSearchParams(location.search).get('t'),$=function(i){return document.getElementById(i)};
-function show(d){$('state').textContent=d.running?'running · up '+d.up:'stopped';$('state').className='pill '+(d.running?'ok':'bad');
-$('branch').textContent=d.branch||(d.ref?d.ref+' (read-only)':'folder as is');$('path').textContent=d.path+'  ·  localhost:'+d.port;
-$('git').textContent=d.git||'(not a checkout of its own)';$('change').textContent=d.change?'· '+d.change:'';
-var ol=$('rec');ol.textContent='';(d.record||[]).forEach(function(it){var li=document.createElement('li'),k=document.createElement('span'),m=document.createElement('b'),w=document.createElement('span'),dd=document.createElement('span');
-k.className='k';k.textContent='#'+it.n+' '+it.kind;m.textContent=it.kind==='note'||it.kind==='commit'?'':(it.ok?'✓ ':'✗ ');m.className=it.ok?'ok':'bad';w.textContent=it.what;dd.className='d';dd.textContent=(it.detail?it.detail+' · ':'')+(it.rev?'@'+it.rev+' · ':'')+it.ago+' ago';
-li.append(k,m,w,dd);ol.append(li)});if(!(d.record||[]).length){var e=document.createElement('li');e.className='muted';e.textContent='Nothing tested yet';ol.append(e)}
-if(d.lastRun){var r=d.lastRun;$('runhead').textContent=r.command+' · '+(r.timedOut?'timed out':r.exit===0?'passed':'exit '+r.exit)+' · '+r.took+' · '+r.ago+' ago';$('runhead').className='small '+(r.exit===0?'ok':'bad');$('run').textContent=r.output}
-else{$('runhead').textContent='Nothing run yet';$('run').textContent=''}
-var lg=$('logs'),atEnd=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-4;lg.textContent=d.logs;if(atEnd)lg.scrollTop=lg.scrollHeight}
-function tick(){fetch('/ws/panel/'+encodeURIComponent(lane)+'/data?t='+encodeURIComponent(t)).then(function(r){if(!r.ok)throw 0;return r.json()}).then(show).catch(function(){$('state').textContent='stopped';$('state').className='pill bad'})}
+const panelJS = `(function(){
+var lane=document.body.dataset.lane,t=new URLSearchParams(location.search).get('t'),$=function(i){return document.getElementById(i)};
+var base='/ws/panel/'+encodeURIComponent(lane),q='?t='+encodeURIComponent(t),lastRec='',shown={};
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function ago(ms){var s=Math.max(0,Math.round((Date.now()-ms)/1000));return s<60?s+'s ago':s<3600?Math.floor(s/60)+'m ago':Math.floor(s/3600)+'h ago'}
+function act(action,text){return fetch(base+'/act'+q,{method:'POST',headers:{'Content-Type':'application/json','X-Localplace':'1'},body:JSON.stringify({action:action,text:text||''})})
+.then(function(r){if(!r.ok)throw 0;tick()})}
+function say(m){$('said').textContent=m}
+$('send').onclick=function(){var v=$('note').value.trim();if(!v){say('Write a note first.');$('note').focus();return}
+act('note',v).then(function(){$('note').value='';say('Sent. The agent sees it on its next step.')},function(){say('Couldn\'t send: the lane may have stopped.')})};
+$('note').addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();$('send').click()}});
+$('note').addEventListener('input',function(){say('')});
+$('pick').onclick=function(){act('pick').then(function(){say('Picked. The agent sees it on its next step.')},function(){say('Couldn\'t send.')})};
+$('nope').onclick=function(){act('needs-work').then(function(){say('Marked as needs work. Add a note to say why.');$('note').focus()},function(){say('Couldn\'t send.')})};
+$('rerun').onclick=function(){act('rerun').then(function(){say('Running again…')},function(){say('Nothing to run again yet.')})};
+function record(d){var sig=JSON.stringify(d.record);if(sig===lastRec){upd();return}lastRec=sig;var ol=$('rec');ol.textContent='';
+if(!d.record.length){ol.append(el('li','muted','Nothing yet. Tests, page checks and notes show up here.'));return}
+d.record.forEach(function(it){var li=el('li');
+if(it.kind==='note'){li.append(el('span','who '+(it.by==='you'?'you':'agent'),it.by==='you'?'YOU':'AGENT'),el('span','',it.what))}
+else if(it.kind==='verdict'){li.append(el('span','who you','YOU'),el('span',it.ok?'ok':'bad',it.what==='picked'?'Picked this version':'Needs work'))}
+else if(it.kind==='commit'){li.append(el('span','who agent','COMMIT'),el('span','',it.what))}
+else{li.append(el('span','mark '+(it.ok?'ok':'bad'),it.ok?'✓':'✗'),el('span','',it.kind+' '+it.what))}
+var m=el('span','meta');var bits=[];if(it.detail)bits.push(it.detail);if(it.rev)bits.push('@'+it.rev);
+m.append(bits.join(' · ')+(bits.length?' · ':''));var a=el('span','ago',ago(it.when));a.dataset.when=it.when;m.append(a);
+if(it.shot){m.append(' · ');var s=el('a','',shown[it.n]?'hide screenshot':'see screenshot');s.onclick=function(){shown[it.n]=!shown[it.n];lastRec='';tick()};m.append(s)}
+li.append(m);if(it.shot&&shown[it.n]){var img=el('img');img.alt='What the agent saw';img.src=base+'/shot/'+it.n+q;li.append(img)}
+ol.append(li)})}
+function upd(){document.querySelectorAll('.ago').forEach(function(e){e.textContent=ago(+e.dataset.when)})}
+function show(d){$('dot').className='dot'+(d.running?'':' off');
+var tests=$('tests');if(d.pass+d.fail===0){tests.textContent='not tested';tests.className='pill'}else if(d.fail){tests.textContent=d.fail+' failing';tests.className='pill bad'}else{tests.textContent=d.pass+' passing';tests.className='pill ok'}
+var v=$('verdict');v.hidden=!d.verdict;v.textContent=d.verdict==='picked'?'picked':'needs work';v.className='pill '+(d.verdict==='picked'?'ok':'bad');
+$('pick').className=d.verdict==='picked'?'on':'';$('nope').className=d.verdict==='needs work'?'on':'';
+$('sub').textContent=[d.branch?'branch '+d.branch:(d.ref?d.ref+' (read-only)':'folder as is'),d.change,'localhost:'+d.port].filter(Boolean).join(' · ');$('sub').title=d.path;
+$('change').textContent=d.change?'· '+d.change:'';$('files').textContent=d.files||'No changes.';
+if(d.lastRun){var r=d.lastRun;$('runhead').textContent='· '+r.command+' '+(r.timedOut?'timed out':r.exit===0?'passed':'exit '+r.exit)+' · '+ago(r.when);$('run').textContent=r.output;$('rerun').hidden=false}
+else{$('runhead').textContent='· nothing run yet';$('run').textContent='';$('rerun').hidden=true}
+var lg=$('logs'),atEnd=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-4;lg.textContent=d.logs;if(atEnd)lg.scrollTop=lg.scrollHeight;
+record(d)}
+function tick(){fetch(base+'/data'+q).then(function(r){if(!r.ok)throw 0;return r.json()}).then(show).catch(function(){$('dot').className='dot off';$('tests').textContent='lane stopped';$('tests').className='pill bad'})}
 tick();setInterval(tick,1000)})();`

@@ -59,6 +59,7 @@ type lane struct {
 	mu       sync.Mutex
 	lastRun  *runResult
 	rec      []iteration // test record: memory only (record.go)
+	shots    map[int][]byte
 	seq      int
 	started  time.Time
 	exited   chan struct{}
@@ -73,6 +74,23 @@ type lab struct {
 	shares map[int]*share
 	ws     *workspace    // started by workspace_open
 	wsOpen chan struct{} // closed when the privvy workspace window closes
+	inbox  []string      // what the person said in the panel, for the agent's next reply
+}
+
+// tell queues a message from the person for the agent.
+func (b *lab) tell(msg string) {
+	b.mu.Lock()
+	b.inbox = append(b.inbox, msg)
+	b.mu.Unlock()
+}
+
+// takeInbox returns and clears the queued messages.
+func (b *lab) takeInbox() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	m := b.inbox
+	b.inbox = nil
+	return m
 }
 
 func newLab() *lab { return &lab{lanes: map[string]*lane{}, shares: map[int]*share{}} }

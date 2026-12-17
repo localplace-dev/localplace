@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -158,6 +159,11 @@ func (s *mcpServer) handle(m rpcMsg) {
 		}
 		if err != nil {
 			content = []map[string]any{{"type": "text", "text": err.Error()}}
+		}
+		// What the person said in the privvy panel rides along with the next
+		// reply: MCP gives a server no way to speak first.
+		if msgs := s.lab.takeInbox(); len(msgs) > 0 {
+			content = append(content, map[string]any{"type": "text", "text": "From the user, in the privvy workspace:\n- " + strings.Join(msgs, "\n- ")})
 		}
 		s.meter.call(p.Name, content)
 		reply.Result = map[string]any{"content": content, "isError": err != nil}
