@@ -143,10 +143,8 @@ func TestLanesCompareTwoVersions(t *testing.T) {
 	run(t, repo, "git", "commit", "-qam", "v2")
 
 	self, _ := os.Executable()
-	cmd := fmt.Sprintf("LOCALPLACE_TEST_SERVE=1 %q", self)
-	if os.PathSeparator == '\\' {
-		cmd = fmt.Sprintf("set LOCALPLACE_TEST_SERVE=1&& %q", self)
-	}
+	t.Setenv("LOCALPLACE_TEST_SERVE", "1") // lanes inherit it: the test binary serves its folder
+	cmd := `"` + self + `"`
 	c := startMCP(t)
 	for _, l := range [][2]string{{"old", "old"}, {"new", "main"}} {
 		text, isErr := c.tool("lane_start", map[string]any{"name": l[0], "ref": l[1], "dir": repo, "command": cmd})
