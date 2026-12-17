@@ -193,6 +193,13 @@ function Home() {
           <Demo />
         </section>
 
+        <section className="section wrap video-sec" id="video">
+          <Reveal as="h2">See it in 35 seconds</Reveal>
+          <Reveal className="video-frame">
+            <video src="/media/localplace-35s.mp4" poster="/media/localplace-35s.jpg" controls playsInline preload="none" width="1280" height="720" />
+          </Reveal>
+        </section>
+
         <section className="section wrap" id="ecosystem">
           <Reveal as="h2">One ecosystem, built to work together</Reveal>
           <Reveal as="p" className="sub">Each part works on its own. Together they make one loop: run every version, test it like a real visitor, compare, and decide together. Most tools put your dev server on the internet to do this. Ours keep it between your own machines.</Reveal>

@@ -349,3 +349,8 @@ body { background: transparent; }
 .wires .wire.down .pulse { display: none; }
 @keyframes pulse-run { from { transform: translateX(0); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } to { transform: translateX(140px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wires .pulse { animation: none; } }
+
+.video-sec { padding-top: 24px; }
+.video-sec h2 { text-align: center; }
+.video-frame { max-width: 880px; margin: 24px auto 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #0b1a3a; box-shadow: 0 18px 50px -24px rgba(0,0,0,.45); }
+.video-frame video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
