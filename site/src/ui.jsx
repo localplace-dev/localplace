@@ -127,11 +127,40 @@ export function Icon({ name }) {
     chain: <><circle cx="5" cy="12" r="2.5" /><circle cx="12" cy="12" r="2.5" /><circle cx="19" cy="12" r="2.5" /><line x1="7.5" y1="12" x2="9.5" y2="12" /><line x1="14.5" y1="12" x2="16.5" y2="12" /></>,
     shield: <><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /></>,
     check: <><polyline points="5 12.5 10 17 19 7" /></>,
+    lanes: <><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="11" cy="18" r="1.6" /></>,
+    compare: <><rect x="3" y="5" width="7" height="14" rx="1.5" /><rect x="14" y="5" width="7" height="14" rx="1.5" /><path d="M10 9h4M10 15h4" /></>,
+    split: <><path d="M3 12h5l4-6h9M8 12l4 6h9M3 12h18" /></>,
   }[name];
   return (
     <svg className="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {p}
     </svg>
+  );
+}
+
+/** Circuit, drawn as wires: data pulses split across your networks and
+ *  rejoin only at your machine. One wire drops out and the pulses reroute. */
+export function WireDiagram() {
+  const wires = [
+    { y: 40, label: "Wi-Fi" },
+    { y: 90, label: "Phone hotspot", down: true },
+    { y: 140, label: "Ethernet" },
+  ];
+  return (
+    <figure className="wires">
+      <svg viewBox="0 0 640 180" role="img" aria-label="Your laptop sends pieces of your traffic over Wi-Fi, a phone hotspot and Ethernet at once. They rejoin only at your own machine. When the hotspot drops, the pieces reroute over the other two.">
+        {wires.map((w) => (
+          <g key={w.label} className={w.down ? "wire down" : "wire"}>
+            <path d={`M120 90 C 180 90, 180 ${w.y}, 240 ${w.y} L 400 ${w.y} C 460 ${w.y}, 460 90, 520 90`} />
+            <text x="320" y={w.y - 9} textAnchor="middle">{w.label}{w.down ? " (dropped)" : ""}</text>
+            {[0, 1, 2].map((i) => <circle key={i} className={`pulse p${i}`} cx="250" cy={w.y} r="5" />)}
+          </g>
+        ))}
+        <g className="end"><rect x="16" y="66" width="104" height="48" rx="10" /><text x="68" y="95" textAnchor="middle">your laptop</text></g>
+        <g className="end home"><rect x="520" y="66" width="104" height="48" rx="10" /><text x="572" y="95" textAnchor="middle">your machine</text></g>
+      </svg>
+      <figcaption>Each network carries only scrambled pieces. They become your traffic again only on your own machine.</figcaption>
+    </figure>
   );
 }

@@ -322,3 +322,29 @@ body { background: transparent; }
 .eco-link { margin-top: auto; font-weight: 600; }
 .eco-card .inline-cmd { align-self: flex-start; }
 .by { font-size: .45em; font-weight: 600; letter-spacing: 0; }
+
+/* build better @ */
+.hero h1 .at { color: var(--accent); }
+.eco { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 760px) { .eco { grid-template-columns: 1fr; } }
+.eco-glyph { width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--accent); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; }
+.eco-glyph svg { width: 18px; height: 18px; }
+.cmd-title { margin: 28px 0 8px; }
+.small { font-size: 14px; }
+
+/* Circuit wire diagram */
+.wires { margin: 8px 0 24px; padding: 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-soft); }
+.wires svg { width: 100%; height: auto; display: block; }
+.wires figcaption { margin-top: 8px; color: var(--muted); font-size: 14px; text-align: center; }
+.wires .wire path { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.wires .wire.down path { stroke: var(--line); stroke-dasharray: 6 6; }
+.wires text { fill: var(--muted); font: 600 13px/1 ui-sans-serif, system-ui, sans-serif; }
+.wires .end rect { fill: var(--bg); stroke: var(--fg); stroke-width: 1.5; }
+.wires .end text { fill: var(--fg); }
+.wires .end.home rect { stroke: var(--accent); }
+.wires .pulse { fill: var(--accent); animation: pulse-run 2.4s linear infinite; }
+.wires .pulse.p1 { animation-delay: -.8s; }
+.wires .pulse.p2 { animation-delay: -1.6s; }
+.wires .wire.down .pulse { display: none; }
+@keyframes pulse-run { from { transform: translateX(0); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } to { transform: translateX(140px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wires .pulse { animation: none; } }

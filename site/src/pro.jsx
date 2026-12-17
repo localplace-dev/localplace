@@ -2,7 +2,7 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import Starfield from "./Starfield.jsx";
-import { Header, Footer, Reveal, Icon, REPO } from "./ui.jsx";
+import { Header, Footer, Reveal, Icon, WireDiagram, REPO } from "./ui.jsx";
 
 // Stripe Payment Links (live mode). Paste the https://buy.stripe.com/... URLs
 // here when they exist; an empty string shows "Coming soon" instead.
@@ -14,14 +14,16 @@ const CHECKOUT = {
 };
 
 const PRO_FEATURES = [
+  { icon: "lanes", title: "Unlimited lanes for your AI agent",
+    text: "localplace mcp runs as many versions side by side as your machine can handle (free runs 2). Lanes on your other computers in the chain are coming next." },
+  { icon: "eye", title: "Every lane in privvy at once",
+    text: "Open several localhosts in clean privvy windows in one go, side by side: the free version opens one at a time." },
   { icon: "phone", title: "More devices",
     text: "Pair as many phones and tablets as you like, each with its own key. Free pairs one phone per app." },
   { icon: "chain", title: "Other computers and chains",
     text: "Share an app on a Raspberry Pi, a NAS or a second laptop, or chain localplaces across Windows, Mac and Linux." },
   { icon: "shield", title: "Shield",
     text: "Rotates the pairing link and device keys on a timer without disconnecting paired phones. Bans guessers, spots scans, and can lock down to known devices." },
-  { icon: "wifi", title: "Circuit (in development)",
-    text: "A closed circuit between your machines: chain as many as you need, test each leg on its own, and open any of it in privvy. Traffic is split across your networks and encrypted. Included in Pro when it ships." },
   { icon: "lock", title: "Trusted HTTPS on phones",
     text: "A local certificate authority restricted to your own network, set up once from your phone. Camera, service workers and other HTTPS-only features work." },
 ];
@@ -101,6 +103,10 @@ const COMPARE = [
   ["Daisy chaining", false, true],
   ["Shield: rotating secrets, guesser bans, lockdown", false, true],
   ["Trusted HTTPS on phones", false, true],
+  ["MCP server for AI agents", true, true],
+  ["Lanes running at once", "2", "Unlimited"],
+  ["Open lanes in privvy", "One at a time", "Several at once"],
+  ["Circuit + Scatter", false, "When it ships"],
 ];
 
 const FAQ = [
@@ -124,7 +130,7 @@ function Pro() {
       <main>
         <section className="hero-pro wrap">
           <h1 className="rise">localplace Pro</h1>
-          <p className="lead rise d1">For testing at any scale: more devices, other computers, daisy chaining, Shield and trusted HTTPS on your phone. Circuit is next. $3 a month.</p>
+          <p className="lead rise d1">Build better at any scale: unlimited lanes for your AI agent, every lane in privvy at once, more devices, other computers and daisy chaining, Shield and trusted HTTPS. Circuit is next. $3 a month.</p>
         </section>
 
         <section className="wrap"><Plans /></section>
@@ -139,6 +145,19 @@ function Pro() {
               </Reveal>
             ))}
           </div>
+        </section>
+
+        <section className="section wrap" id="circuit">
+          <Reveal as="h2">Coming to Pro: Circuit, powered by Scatter</Reveal>
+          <Reveal as="p" className="sub">A closed circuit between your machines. Scatter splits your traffic into scrambled, encrypted pieces across every network you're on at once, and they rejoin only on your own machine. No single network ever sees it whole, and losing a network doesn't stop it.</Reveal>
+          <Reveal><WireDiagram /></Reveal>
+          <div className="grid two">
+            <Reveal className="feature"><Icon name="split" /><div><h3>Split across every network</h3><p>Wi-Fi, your phone and Ethernet at the same time. Each carries only pieces that mean nothing on their own, and every piece is encrypted separately for each network.</p></div></Reveal>
+            <Reveal delay={1} className="feature"><Icon name="refresh" /><div><h3>Survives a network dropping</h3><p>In our test, 300 MB went across three connections and we cut one mid-transfer. It kept going and every byte checked out.</p></div></Reveal>
+            <Reveal className="feature"><Icon name="key" /><div><h3>Paired machines only</h3><p>Only machines you paired can join, with fresh keys for every session. The relay passes sealed pieces it can't read, and it never carries anyone else's traffic.</p></div></Reveal>
+            <Reveal delay={1} className="feature"><Icon name="eye" /><div><h3>privvy through your own computer</h3><p>First up: a privvy window that browses through your own computer from anywhere, over the Circuit. Then daisy-chained lanes across your machines.</p></div></Reveal>
+          </div>
+          <Reveal as="p" className="muted small">In development now. Included in Pro and Company plans when it ships, at no extra cost.</Reveal>
         </section>
 
         <section className="section wrap">

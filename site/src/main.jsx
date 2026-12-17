@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./styles.css";
 import Starfield from "./Starfield.jsx";
 import Demo from "./Demo.jsx";
-import { Header, Footer, Reveal, Cmd, Icon, REPO, DL } from "./ui.jsx";
+import { Header, Footer, Reveal, Cmd, Icon, WireDiagram, REPO, DL } from "./ui.jsx";
 
 function detectOS() {
   const ua = navigator.userAgent || "";
@@ -15,14 +15,32 @@ function detectOS() {
   return null;
 }
 
+const MCP_ADD = "claude mcp add localplace -- localplace mcp";
+
 const ECOSYSTEM = [
   { role: "Runs it", name: "localplace", icon: "/icon.svg", href: "#install",
-    text: "Puts the app on your computer's localhost onto your phone, tablet or another machine, over your own network. Only devices you pair get in." },
+    text: "Puts the app on your computer's localhost onto your phone, tablet and other machines, over your own network. Only devices you pair get in." },
+  { role: "Tests it", name: "Lanes", glyph: "lanes", href: "#agents",
+    text: "You or your AI agent run every version side by side: each branch in its own checkout, port and phone link. Then check them and compare them." },
   { role: "Opens it", name: "privvy", icon: "/privvy-icon.svg", href: "/privvy/",
-    text: "A private browser where every window is a first-time visitor: no cookies, no cache, no logins, trackers blocked. Nothing kept when it closes.",
-    code: "localplace 3000 -privvy" },
-  { role: "Connects it", name: "Circuit", soon: true, href: "/pro/",
-    text: "A closed circuit between your machines. Chain as many as you need and test each leg on its own. Traffic is split across your networks and encrypted, so no single network sees it." },
+    text: "A private browser where every window is a first-time visitor: no cookies, no cache, no logins, trackers blocked. Nothing kept when it closes." },
+  { role: "Connects it", name: "Circuit", glyph: "split", soon: true, href: "#circuit",
+    text: "A closed circuit between your machines, powered by Scatter: your traffic is split into scrambled pieces across every network you're on." },
+];
+
+const AGENT = [
+  { icon: "lanes", title: "Run every version side by side",
+    text: "Each lane is a branch or commit in its own checkout, on its own port, with its own dev server." },
+  { icon: "compare", title: "Test versions against each other",
+    text: "Load the same pages from every lane and see exactly what changed: status, speed, size, content." },
+  { icon: "check", title: "Check every page",
+    text: "Status, load time and server errors, plus the lane's logs when something breaks." },
+  { icon: "qr", title: "Show you on your phone",
+    text: "Your agent hands you a QR code for any lane. Scan it and test on the real device." },
+  { icon: "eye", title: "Open it clean in privvy",
+    text: "A first-visit view on your computer. Pro opens every lane at once, side by side." },
+  { icon: "erase", title: "Clean up after itself",
+    text: "When the agent disconnects, servers stop, phone links die and checkouts are removed." },
 ];
 
 const AUDIENCE = [
@@ -33,7 +51,7 @@ const AUDIENCE = [
   { icon: "chain", title: "Teams and companies",
     text: "Reach staging boxes, a Raspberry Pi or a teammate's machine, and chain them across Windows, Mac and Linux. Company plans for whole teams." },
   { icon: "file", title: "AI coding agents",
-    text: "Plain commands and one-line installs that Claude Code, Cursor and other agents can run, so your agent can open what it built and check it." },
+    text: "localplace mcp gives Claude Code, Cursor and other agents a lab on your machines: lanes, checks, comparisons and phone links." },
 ];
 
 const STEPS = [
@@ -148,9 +166,9 @@ function Home() {
       <main>
         <section className="hero wrap">
           <div className="hero-copy rise">
-            <p className="eyebrow">Dev tools that keep your work on your machine</p>
-            <h1>Test on every device.<br />Expose nothing.</h1>
-            <p className="lead">localplace opens the app on your computer on your phone and your other machines, over your own network. privvy opens it in a clean, private browser. No account, no tunnel, no cloud in the middle.</p>
+            <p className="eyebrow">Secure local building for developers and their AI agents</p>
+            <h1>Build better<br /><span className="at">@</span> localplace</h1>
+            <p className="lead">Run every version of your app side by side, test it on real phones and in a clean browser, and let your AI agent check and compare it, all on your own machines. Nothing exposed. No cloud in the middle.</p>
             <div className="cta">
               {mainFile
                 ? <a className="btn primary" href={`${DL}/${mainFile}`}>Download for {INSTALL[os].label}</a>
@@ -163,22 +181,51 @@ function Home() {
         </section>
 
         <section className="section wrap" id="ecosystem">
-          <Reveal as="h2">One ecosystem for safe testing</Reveal>
-          <Reveal as="p" className="sub">Most ways of getting a dev server onto a phone put it on the internet or open it to everyone on the Wi-Fi. Ours keep it between your own devices.</Reveal>
+          <Reveal as="h2">One system for building safely</Reveal>
+          <Reveal as="p" className="sub">Most ways of testing on a phone put your dev server on the internet or open it to everyone on the Wi-Fi. Ours keep everything between your own machines.</Reveal>
           <div className="eco">
             {ECOSYSTEM.map((e, i) => (
               <Reveal key={e.name} delay={i} className="eco-card">
                 <p className="eco-role">{e.role}</p>
                 <h3>
-                  {e.icon ? <img src={e.icon} alt="" width="28" height="28" /> : <span className="eco-dot" aria-hidden="true" />}
+                  {e.icon ? <img src={e.icon} alt="" width="28" height="28" /> : <span className="eco-glyph" aria-hidden="true"><Icon name={e.glyph} /></span>}
                   {e.name}{e.soon && <span className="pro-tag">Pro · in development</span>}
                 </h3>
                 <p>{e.text}</p>
-                {e.code && <code className="inline-cmd">{e.code}</code>}
-                <a className="eco-link" href={e.href}>{e.soon ? "See Pro" : e.name === "privvy" ? "Get privvy" : "Download"} →</a>
+                <a className="eco-link" href={e.href}>{{ localplace: "Download", privvy: "Get privvy", Lanes: "For AI agents", Circuit: "How it works" }[e.name]} →</a>
               </Reveal>
             ))}
           </div>
+        </section>
+
+        <section className="section band" id="agents">
+          <div className="wrap">
+            <Reveal as="h2">A secure lab for your AI agent</Reveal>
+            <Reveal as="p" className="sub">Agents write code fast, then test one version in one place. With <code>localplace mcp</code>, Claude Code, Cursor and other agents run every version side by side on your machines and test them against each other.</Reveal>
+            <div className="grid">
+              {AGENT.map((f, i) => (
+                <Reveal key={f.title} delay={i % 3} className="feature">
+                  <Icon name={f.icon} />
+                  <div><h3>{f.title}</h3><p>{f.text}</p></div>
+                </Reveal>
+              ))}
+            </div>
+            <Reveal as="h3" className="cmd-title">Add it to Claude Code</Reveal>
+            <Reveal><Cmd>{MCP_ADD}</Cmd></Reveal>
+            <Reveal as="p" className="muted small">Other agents: run <code>localplace mcp</code> as a stdio MCP server. Free: 2 lanes at once on this computer and one phone per app. <a href="/pro/">Pro</a>: unlimited lanes, every lane in privvy at once, and soon lanes on your other computers. Lanes are separate checkouts, ports and processes on your own machine.</Reveal>
+          </div>
+        </section>
+
+        <section className="section wrap" id="circuit">
+          <Reveal as="h2">Circuit, powered by Scatter <span className="pro-tag">Pro · in development</span></Reveal>
+          <Reveal as="p" className="sub">Why send everything down one network? Scatter splits your traffic into scrambled pieces and sends them across every network you're on at once: Wi-Fi, your phone, Ethernet. Each network carries only pieces that mean nothing alone, every piece is encrypted, and they become your traffic again only on your own machine.</Reveal>
+          <Reveal><WireDiagram /></Reveal>
+          <div className="grid">
+            <Reveal className="feature"><Icon name="split" /><div><h3>No network sees it whole</h3><p>The coffee-shop Wi-Fi, your carrier and the relay each see scrambled, encrypted pieces.</p></div></Reveal>
+            <Reveal delay={1} className="feature"><Icon name="refresh" /><div><h3>Keeps going when a network drops</h3><p>Lose a network and the pieces reroute over the others. In our test we cut one of three connections mid-transfer: it kept going and every byte checked out.</p></div></Reveal>
+            <Reveal delay={2} className="feature"><Icon name="chain" /><div><h3>Your machines, end to end</h3><p>Paired devices only, fresh keys every session, and nobody else's traffic. Chain your computers and test each leg on its own.</p></div></Reveal>
+          </div>
+          <Reveal as="p" className="muted small">Circuit is being built now and will be included in <a href="/pro/">localplace Pro</a> when it ships, starting with privvy windows that browse through your own computer from anywhere.</Reveal>
         </section>
 
         <section className="section wrap">
@@ -273,7 +320,8 @@ function Home() {
   -allow-any-network       accept devices outside private ranges
 
   localplace devices           list paired devices
-  localplace forget <id|all>   unpair one device, or all`}</pre>
+  localplace forget <id|all>   unpair one device, or all
+  localplace mcp               MCP server for AI coding agents`}</pre>
             </details>
           </Reveal>
         </section>
@@ -282,7 +330,7 @@ function Home() {
           <Reveal className="pro-cta">
             <div>
               <h2>Scale up with Pro</h2>
-              <p>Unlimited devices, other computers and daisy chaining, Shield, and trusted HTTPS on phones. Circuit is coming to Pro next. $3/month, or Company plans.</p>
+              <p>Unlimited lanes and devices, every lane in privvy at once, other computers and daisy chaining, Shield, and trusted HTTPS on phones. Circuit is next. $3/month, or Company plans.</p>
             </div>
             <a className="btn primary" href="/pro/">See Pro</a>
           </Reveal>
