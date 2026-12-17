@@ -8,12 +8,16 @@ const PRIVVY_REPO = "https://github.com/localplace-dev/privvy";
 const PRIVVY_DL = `${PRIVVY_REPO}/releases/latest/download`;
 
 const FEATURES = [
+  { icon: "check", title: "Every window is a first visit",
+    text: "No cookies, cache or logins carried over, so you test sign-up flows, first-load speed and logged-out pages the way real new visitors get them." },
   { icon: "erase", title: "Nothing remembered",
     text: "Cookies, logins, cache and history are thrown away when you close it. On a Mac they never touch the disk at all." },
   { icon: "shield", title: "Trackers blocked",
     text: "About 90 of the biggest ad, analytics and fingerprinting networks are blocked when other sites try to load them." },
   { icon: "terminal", title: "Open it from the terminal",
     text: "privvy example.com opens a site. privvy best tacos searches DuckDuckGo. Or just double-click the app." },
+  { icon: "chain", title: "Works with localplace",
+    text: "localplace 3000 -privvy shares your app with your phone and opens it in a clean privvy window at the same time. Or click Open clean in privvy in the localplace menu." },
   { icon: "eye", title: "Real pages, tiny app",
     text: "Uses the engine your computer already has (Safari's on Mac, Edge's on Windows), so sites look right and the download is a few MB." },
 ];
@@ -43,8 +47,8 @@ function Privvy() {
           <img className="rise app-mark" src="/privvy-icon.svg" alt="" width="72" height="72" />
           <h1 className="rise d1">privvy</h1>
           <p className="lead rise d1">
-            A private browser you open from the terminal. Nothing is kept after you close it, trackers are blocked, no account.
-            Free, from the makers of localplace.
+            The private browser for testing and everyday browsing. Every window starts clean and keeps nothing, trackers are blocked,
+            and it opens from your terminal or your AI agent. Free and open source, the browser half of the localplace ecosystem.
           </p>
           <div className="rise d2 dl-row">
             <a className="btn primary" href={`${PRIVVY_DL}/privvy-macos.zip`}>Download for Mac</a>
@@ -89,6 +93,13 @@ function Privvy() {
               <li><strong>Windows:</strong> on the blue "Windows protected your PC" screen, click <em>More info</em>, then <em>Run anyway</em>.</li>
             </ul>
           </Reveal>
+        </section>
+
+        <section className="section wrap">
+          <Reveal as="h2">Better together with localplace</Reveal>
+          <Reveal as="p" className="muted">localplace runs your app on your devices, privvy opens it clean. One command does both:</Reveal>
+          <Reveal><Cmd>localplace 3000 -privvy</Cmd></Reveal>
+          <Reveal as="p" className="muted">Coming to localplace Pro: <b>Circuit</b>, a closed, encrypted circuit between your machines, so a privvy window can browse through your own computer from anywhere. <a href="/pro/">See Pro</a></Reveal>
         </section>
 
         <section className="section wrap">

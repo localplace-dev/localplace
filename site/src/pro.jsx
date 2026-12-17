@@ -20,6 +20,8 @@ const PRO_FEATURES = [
     text: "Share an app on a Raspberry Pi, a NAS or a second laptop, or chain localplaces across Windows, Mac and Linux." },
   { icon: "shield", title: "Shield",
     text: "Rotates the pairing link and device keys on a timer without disconnecting paired phones. Bans guessers, spots scans, and can lock down to known devices." },
+  { icon: "wifi", title: "Circuit (in development)",
+    text: "A closed circuit between your machines: chain as many as you need, test each leg on its own, and open any of it in privvy. Traffic is split across your networks and encrypted. Included in Pro when it ships." },
   { icon: "lock", title: "Trusted HTTPS on phones",
     text: "A local certificate authority restricted to your own network, set up once from your phone. Camera, service workers and other HTTPS-only features work." },
 ];
@@ -122,7 +124,7 @@ function Pro() {
       <main>
         <section className="hero-pro wrap">
           <h1 className="rise">localplace Pro</h1>
-          <p className="lead rise d1">More devices, other computers, daisy chaining, Shield and trusted HTTPS on your phone. $3 a month.</p>
+          <p className="lead rise d1">For testing at any scale: more devices, other computers, daisy chaining, Shield and trusted HTTPS on your phone. Circuit is next. $3 a month.</p>
         </section>
 
         <section className="wrap"><Plans /></section>

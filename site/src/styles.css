@@ -309,3 +309,15 @@ body { background: transparent; }
 .dev-note li { margin: 6px 0; }
 .dev-note code { word-break: break-all; }
 .muted { color: var(--muted); }
+
+/* ecosystem */
+.eco { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+@media (max-width: 860px) { .eco { grid-template-columns: 1fr; } }
+.eco-card { display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-soft); }
+.eco-card h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 22px; flex-wrap: wrap; }
+.eco-card h3 img { border-radius: 7px; }
+.eco-card p { margin: 0; }
+.eco-role { color: var(--accent); font-weight: 700; font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; }
+.eco-dot { width: 28px; height: 28px; border-radius: 7px; border: 2px dashed var(--accent); display: inline-block; }
+.eco-link { margin-top: auto; font-weight: 600; }
+.eco-card .inline-cmd { align-self: flex-start; }
