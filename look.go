@@ -46,6 +46,12 @@ type lookReport struct {
 	Errors     []string `json:"errors"`
 	Failed     []string `json:"failed"`
 	Issues     []string `json:"issues"`
+	Steps      []struct {
+		OK    bool   `json:"ok"`
+		Did   string `json:"did"`
+		Error string `json:"error"`
+	} `json:"steps"`
+	Text string `json:"text"`
 }
 
 type lookShot struct {
@@ -160,7 +166,7 @@ func (s *mcpServer) toolLook(args json.RawMessage) ([]map[string]any, error) {
 	return out, nil
 }
 
-func takeLook(privvy, dir string, i int, what, url string, sz lookSize, full bool) lookShot {
+func takeLook(privvy, dir string, i int, what, url string, sz lookSize, full bool, extra ...string) lookShot {
 	sh := lookShot{what: what, size: sz}
 	pngPath := filepath.Join(dir, fmt.Sprintf("shot%d.png", i))
 	args := []string{"--snapshot", pngPath, "--size", fmt.Sprintf("%dx%d", sz.width, sz.height)}
@@ -170,6 +176,7 @@ func takeLook(privvy, dir string, i int, what, url string, sz lookSize, full boo
 	if full {
 		args = append(args, "--full-page")
 	}
+	args = append(args, extra...)
 	cmd := exec.Command(privvy, append(args, url)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -184,7 +191,7 @@ func takeLook(privvy, dir string, i int, what, url string, sz lookSize, full boo
 		if err != nil {
 			sh.err = fmt.Errorf("%v %s", err, strings.TrimSpace(stderr.String()))
 		}
-	case <-time.After(45 * time.Second):
+	case <-time.After(map[bool]time.Duration{false: 45 * time.Second, true: 80 * time.Second}[len(extra) > 0]):
 		cmd.Process.Kill()
 		sh.err = fmt.Errorf("privvy took too long")
 	}

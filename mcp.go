@@ -200,6 +200,9 @@ func schema(required []string, props map[string][2]string) map[string]any {
 		case "string[]":
 			p["type"] = "array"
 			p["items"] = map[string]any{"type": "string"}
+		case "object[]":
+			p["type"] = "array"
+			p["items"] = map[string]any{"type": "object"}
 		default:
 			p["type"] = td[0]
 		}

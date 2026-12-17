@@ -90,6 +90,17 @@ func (s *mcpServer) toolList() []tool {
 				"Shows the latest result of each test; all lists every step. Use it before committing a version to see the evidence.",
 			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}, "all": {"boolean", "list every step, not just the latest of each test"}}),
 			run:    s.toolLaneReport},
+		{name: "act",
+			desc: "Use a page like a person, in a hidden clean privvy window: steps run in order, then you get each step's result, where the page ended up, its text, any problems look would report, and a screenshot. " +
+				"Steps: {\"click\": \"Sign up\"} (visible text, label or CSS selector), {\"type\": \"sam@example.com\", \"into\": \"Email\"} (field by label, placeholder or name), {\"press\": \"Enter\"}, {\"scroll\": \"bottom\"|\"top\"|text}, {\"wait\": 1000}. " +
+				"Links and form submits that load a new page are followed. One call for a whole flow (sign up, add to cart, check out): much cheaper than screenshots per click. The result is in the lane's test record.",
+			schema: schema([]string{"target", "steps"}, map[string][2]string{
+				"target": {"string", "lane name or port"},
+				"path":   {"string", "page to start on (default /)"},
+				"size":   {"string", "phone (default), tablet or desktop"},
+				"steps":  {"object[]", "the steps, in order (at most 30)"},
+			}),
+			rich: s.toolAct},
 		{name: "look_diff",
 			desc: "Compare the same page in two versions (lanes or ports): screenshots of both, then one image with every changed pixel in red over the second version, how much of the screen changed and where. " +
 				"Use it to check a change did only what you meant, or to show the user the difference.",
