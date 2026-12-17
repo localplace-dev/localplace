@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // privvy (localplace.dev/privvy) is our private browser: every window starts
@@ -15,6 +16,9 @@ import (
 
 // privvyPath finds an installed privvy, or returns "".
 func privvyPath() string {
+	if p := os.Getenv("LOCALPLACE_PRIVVY"); p != "" { // a specific privvy, e.g. a dev build
+		return p
+	}
 	if p, err := exec.LookPath("privvy"); err == nil {
 		return p
 	}
@@ -65,4 +69,27 @@ func (s *share) cleanURL() string {
 		return fmt.Sprintf("%s://localhost:%d/", t.scheme, t.port)
 	}
 	return s.a.link("127.0.0.1")
+}
+
+// privvyAtLeast reports whether the privvy at path is version want or newer
+// (dev builds count as new).
+func privvyAtLeast(path string, want [3]int) bool {
+	out, err := exec.Command(path, "--version").Output()
+	if err != nil {
+		return false
+	}
+	v := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(out)), "privvy"))
+	if v == "dev" {
+		return true
+	}
+	var got [3]int
+	if _, err := fmt.Sscanf(strings.TrimPrefix(v, "v"), "%d.%d.%d", &got[0], &got[1], &got[2]); err != nil {
+		return false
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			return got[i] > want[i]
+		}
+	}
+	return true
 }
