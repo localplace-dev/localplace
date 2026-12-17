@@ -76,17 +76,19 @@ function Plans() {
         </div>
 
         <div className="plan rise d3">
+          <div className="badge">For teams</div>
           <h3>Company</h3>
           <div className="price">
-            <span className="amt" key={"c" + period}>{yearly ? "$50" : "$5"}</span>
-            <span className="per">+ {yearly ? "$20" : "$2"} per person / {period}</span>
+            <span className="amt" key={"c" + period}>{yearly ? "$60" : "$6"}</span>
+            <span className="per">per person / {period}</span>
           </div>
-          <p className="plan-sub">Pro for your whole team. A team of 10 is {yearly ? "$250 a year" : "$25 a month"}.</p>
+          <p className="plan-sub">Pro for your whole team, from 3 people. A team of 10 is {yearly ? "$600 a year" : "$60 a month"}.</p>
           <BuyButton href={yearly ? CHECKOUT.companyYearly : CHECKOUT.companyMonthly}>Get Company</BuyButton>
           <ul className="incl">
             <li><Icon name="check" />Pro for every person</li>
+            <li><Icon name="check" />Test lanes together: notes and votes reach your AI agent</li>
+            <li><Icon name="check" />Teammates join a lane from anywhere, end to end</li>
             <li><Icon name="check" />One company license</li>
-            <li><Icon name="check" />Priority email support</li>
             <li><Icon name="check" />Add or remove people any time</li>
           </ul>
         </div>
@@ -118,7 +120,7 @@ const FAQ = [
   ["How do I get started after buying?",
     "You'll see your key right after checkout, and it's emailed too. Run localplace activate <key> once. Renewals happen by themselves."],
   ["How do Company seats work?",
-    "Pick how many people at checkout and change it any time. One key covers everyone and shows your company name."],
+    "Pick how many people at checkout (3 or more) and change it any time. One key covers everyone and shows your company name. If you were on the earlier Company price, you keep it."],
   ["Does the free version stay free?",
     "Yes. The free version is open source and stays that way."],
 ];
