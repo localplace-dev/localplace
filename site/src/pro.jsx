@@ -9,8 +9,8 @@ import { Header, Footer, Reveal, Icon, WireDiagram, REPO } from "./ui.jsx";
 const CHECKOUT = {
   proMonthly: "https://buy.stripe.com/3cI28j7qt9Bg3erdqd9bO00",
   proYearly: "https://buy.stripe.com/14A3cn2694gWbKX0Dr9bO01",
-  companyMonthly: "https://buy.stripe.com/14AdR1fWZcNs3ereuh9bO02",
-  companyYearly: "https://buy.stripe.com/14A28jbGJ14KbKX85T9bO03",
+  companyMonthly: "https://buy.stripe.com/8x27sDfWZcNsg1d1Hv9bO04",
+  companyYearly: "https://buy.stripe.com/aFa3cn6mp8xc7uHdqd9bO05",
 };
 
 const PRO_FEATURES = [
