@@ -163,7 +163,9 @@ agent disconnects. A lane's checkout is removed then, unless it has uncommitted 
 network) opens that lane's app and a test page: they see what passed and failed and the page checks,
 and can leave notes and votes that reach the agent, marked as feedback rather than instructions. They
 never see your server output, commands, files or other lanes, and can't run anything. Nothing is saved.
-Free: your own phone. Pro: as many people as you like.
+Free: your own phone. Pro: as many people as you like. Company plans: people on your plan can join a
+lane from anywhere, end to end, with `localplace join <code>` (the code is in the lane's Invite): it opens
+the lane in privvy through Scatter, the relay sees only sealed pieces, and only that lane is reachable.
 
 `localplace savings` shows what localplace did for your agent: commands run and pages checked
 inside one call, and how much output it read so the agent didn't have to. Nothing leaves this
