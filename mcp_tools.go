@@ -802,9 +802,9 @@ func (s *mcpServer) toolTabFocus(args json.RawMessage) (string, error) {
 		return "", fmt.Errorf("no lane called %q", a.Name)
 	}
 	s.lab.mu.Lock()
-	w := s.lab.ws
+	w, open := s.lab.ws, s.lab.wsOpen != nil && !isClosed(s.lab.wsOpen)
 	s.lab.mu.Unlock()
-	if w == nil {
+	if w == nil || !open {
 		return "", fmt.Errorf("the workspace isn't open (workspace_open first)")
 	}
 	w.setFocus(a.Name)

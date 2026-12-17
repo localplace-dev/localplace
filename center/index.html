@@ -18,6 +18,11 @@
 <main>
   <p id="error" class="error" role="alert" hidden></p>
 
+  <section class="card" id="agents">
+    <div class="card-head"><h2>AI agents</h2><span class="muted small" id="lane-limit"></span></div>
+    <div id="agent-list"></div>
+  </section>
+
   <section id="shares"></section>
 
   <section class="card" id="start">
@@ -28,6 +33,21 @@
       <input id="port" inputmode="numeric" pattern="[0-9]*" placeholder="Port, e.g. 3000" autocomplete="off">
       <button type="submit">Share</button>
     </form>
+  </section>
+
+  <section class="card" id="circuit">
+    <div class="card-head"><h2>Circuit</h2><span class="badge">Pro</span></div>
+    <div id="circuit-body"></div>
+  </section>
+
+  <section class="card" id="savings">
+    <div class="card-head"><h2>What localplace did for your agent</h2><span class="muted small">kept on this computer</span></div>
+    <div id="savings-body"></div>
+  </section>
+
+  <section class="card" id="all-devices">
+    <div class="card-head"><h2>Paired devices</h2><span class="muted small" id="device-count"></span></div>
+    <ul class="devices" id="device-list"></ul>
   </section>
 
   <section class="card settings">

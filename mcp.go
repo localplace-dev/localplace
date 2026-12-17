@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"time"
 )
 
 func init() {
@@ -62,6 +63,14 @@ func runMCP(in io.Reader, out io.Writer) {
 	s.tools = s.toolList()
 	defer s.meter.save()
 	defer s.lab.stopAll()
+	// Let the localplace dashboard see this session's lanes.
+	if w, err := s.lab.workspace(); err == nil {
+		dir, _ := os.Getwd()
+		started := time.Now()
+		defer startLive("agent", func() any {
+			return map[string]any{"dash": w.DashURL(), "dir": dir, "started": started, "pid": os.Getpid()}
+		})()
+	}
 
 	var wg sync.WaitGroup
 	sc := bufio.NewScanner(in)

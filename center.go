@@ -154,6 +154,12 @@ type stateInfo struct {
 	StartAtLogin bool        `json:"startAtLogin"`
 	LoginSupport bool        `json:"loginSupported"`
 	HasPrivvy    bool        `json:"hasPrivvy"`
+
+	Agents  []agentInfo    `json:"agents"`
+	Savings *savingsInfo   `json:"savings"`
+	Devices []pairedDevice `json:"devices"`
+	Circuit any            `json:"circuit"` // Pro: setup and live status
+	Limits  limitsInfo     `json:"limits"`
 }
 
 func (c *center) api(w http.ResponseWriter, r *http.Request) {
@@ -202,6 +208,17 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := openInPrivvy(sh.cleanURL()); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/lane-privvy":
+		// Only ports that belong to a running agent's lane.
+		if !lanePort(body.Port) {
+			apiError(w, "That lane isn't running anymore.")
+			return
+		}
+		if err := openInPrivvy(fmt.Sprintf("http://localhost:%d/", body.Port)); err != nil {
 			apiError(w, err.Error())
 			return
 		}
@@ -303,8 +320,17 @@ func (c *center) forget(port int, id string) {
 	c.mu.Lock()
 	s := c.shares[port]
 	c.mu.Unlock()
-	if s != nil && s.a.state != nil && id != "" {
-		s.a.state.forget(id)
+	if id == "" {
+		return
+	}
+	if s != nil && s.a.state != nil {
+		s.a.state.forget(id) // a running share: its live state
+		return
+	}
+	for _, st := range savedShares() { // not running: its saved file
+		if st.Port == port {
+			st.forget(id)
+		}
 	}
 }
 
@@ -338,6 +364,11 @@ func (c *center) state() stateInfo {
 		StartAtLogin: startAtLogin(), LoginSupport: loginSupported(), HasPrivvy: privvyPath() != ""}
 	if proStatus != nil {
 		out.ProActive, out.ProMessage = proStatus()
+	}
+	out.Agents, out.Savings, out.Devices = agents(), savingsSummary(), pairedDevices()
+	out.Limits = limitsInfo{Lanes: maxLanes, Privvy: maxPrivvyAtOnce, Look: maxLookTargets}
+	if proCircuitInfo != nil {
+		out.Circuit = proCircuitInfo()
 	}
 
 	c.mu.Lock()

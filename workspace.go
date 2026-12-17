@@ -57,6 +57,51 @@ func (w *workspace) URL() string {
 	return fmt.Sprintf("http://%s/ws/state?t=%s", w.ln.Addr(), w.token)
 }
 
+// DashURL is what the localplace dashboard reads (one request for all lanes).
+func (w *workspace) DashURL() string {
+	return fmt.Sprintf("http://%s/ws/dash?t=%s", w.ln.Addr(), w.token)
+}
+
+// dashLane is one lane as the dashboard shows it.
+type dashLane struct {
+	Name    string           `json:"name"`
+	Branch  string           `json:"branch"`
+	Port    int              `json:"port"`
+	Running bool             `json:"running"`
+	Path    string           `json:"path"`
+	Change  string           `json:"change"`
+	Pass    int              `json:"pass"`
+	Fail    int              `json:"fail"`
+	Steps   int              `json:"steps"`
+	Record  []map[string]any `json:"record"`
+}
+
+func (w *workspace) dash(rw http.ResponseWriter) {
+	lanes := []dashLane{}
+	for _, l := range w.lab.laneList() {
+		rec := l.record()
+		d := dashLane{Name: l.Name, Branch: l.Branch, Port: l.Port, Running: l.running(), Path: l.workdir, Change: l.diffSize(), Steps: len(rec), Record: []map[string]any{}}
+		for _, it := range latest(rec) {
+			if it.OK {
+				d.Pass++
+			} else {
+				d.Fail++
+			}
+		}
+		for i := len(rec) - 1; i >= 0 && len(d.Record) < 40; i-- {
+			it := rec[i]
+			d.Record = append(d.Record, map[string]any{"n": it.N, "kind": it.Kind, "what": it.What, "ok": it.OK,
+				"detail": it.Detail, "rev": it.Rev, "when": it.When.UnixMilli()})
+		}
+		lanes = append(lanes, d)
+	}
+	w.lab.mu.Lock()
+	open := w.lab.wsOpen != nil && !isClosed(w.lab.wsOpen)
+	w.lab.mu.Unlock()
+	rw.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(rw).Encode(map[string]any{"lanes": lanes, "privvyOpen": open})
+}
+
 func (w *workspace) setFocus(name string) {
 	w.mu.Lock()
 	w.focus = name
@@ -75,6 +120,8 @@ func (w *workspace) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	switch {
 	case p == "/ws/state":
 		w.state(rw)
+	case p == "/ws/dash":
+		w.dash(rw)
 	case p == "/ws/panel.js":
 		rw.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		fmt.Fprint(rw, panelJS)

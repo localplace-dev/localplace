@@ -79,12 +79,160 @@ function renderShare(s, hasPrivvy) {
   return node;
 }
 
+
+// ---------------------------------------------------------------- new sections
+
+const openLanes = new Set(); // which lane records are expanded, kept across redraws
+
+function ago(ms) {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m ago`;
+}
+function agoSpan(ms) {
+  const e = el("span", { className: "ago", textContent: ago(ms) });
+  e.dataset.when = ms;
+  return e;
+}
+setInterval(() => document.querySelectorAll(".ago").forEach((e) => (e.textContent = ago(+e.dataset.when))), 5000);
+
+function cmdBox(text) { return el("pre", { className: "cmd", textContent: text }); }
+
+function renderLane(l, hasPrivvy) {
+  const key = `${l.port}:${l.name}`;
+  const d = el("details", { className: "lane", open: openLanes.has(key) });
+  d.addEventListener("toggle", () => (d.open ? openLanes.add(key) : openLanes.delete(key)));
+  const sum = el("summary");
+  sum.append(el("span", { className: "dot" + (l.running ? "" : " down") }), el("span", { className: "name", textContent: l.name }),
+    el("span", { className: "grow", textContent: [l.branch && `branch ${l.branch}`, l.change, `localhost:${l.port}`].filter(Boolean).join(" · ") }));
+  if (l.steps === 0) sum.append(el("span", { className: "pill", textContent: "not tested yet" }));
+  if (l.pass) sum.append(el("span", { className: "pill ok", textContent: `${l.pass} passing` }));
+  if (l.fail) sum.append(el("span", { className: "pill bad", textContent: `${l.fail} failing` }));
+  if (hasPrivvy && l.running) {
+    const b = el("button", { type: "button", className: "ghost small", textContent: "Open in privvy" });
+    b.onclick = (e) => { e.preventDefault(); act("/api/lane-privvy", { port: l.port }); };
+    sum.append(b);
+  }
+  d.append(sum);
+  const ol = el("ul", { className: "record" });
+  if (!l.record.length) ol.append(el("li", { className: "muted", textContent: "Nothing tested in this lane yet." }));
+  for (const it of l.record) {
+    const mark = it.kind === "note" || it.kind === "commit" ? "" : it.ok ? "✓" : "✗";
+    const detail = el("span", { className: "d" });
+    detail.append([it.detail, it.rev && `@${it.rev}`].filter(Boolean).join(" · ") + (it.detail || it.rev ? " · " : ""), agoSpan(it.when));
+    ol.append(el("li", {}, el("span", { className: "k", textContent: `#${it.n} ${it.kind}` }),
+      el("span", { className: "m " + (it.ok ? "ok" : "bad"), textContent: mark }), el("span", { textContent: it.what }), detail));
+  }
+  d.append(ol);
+  return d;
+}
+
+function renderAgents(st) {
+  const box = $("#agent-list");
+  const lim = st.limits || {};
+  $("#lane-limit").textContent = lim.lanes ? `Free: ${lim.lanes} lanes at once` : "";
+  if (!st.agents || !st.agents.length) {
+    const e = el("div", { className: "empty-box" });
+    e.append(el("p", { className: "muted", textContent: "No AI agent is using localplace right now. Connect one, and every version it tries shows up here as a lane, with what it tested and what it found." }),
+      cmdBox("claude mcp add localplace -- localplace mcp"));
+    box.replaceChildren(e);
+    return;
+  }
+  box.replaceChildren(...st.agents.map((a) => {
+    const n = el("div", { className: "agent" });
+    const head = el("div", { className: "agent-head" });
+    const left = el("span", { className: "muted" });
+    const folder = (a.dir || "?").split(/[\\/]/).filter(Boolean).pop() || a.dir;
+    left.append("Agent in ", el("code", { textContent: folder, title: a.dir }));
+    const right = el("span", { className: "muted" });
+    right.append(a.privvyOpen ? "workspace open in privvy · " : "", "connected ", agoSpan(a.started));
+    head.append(left, right);
+    n.append(head);
+    if (!a.lanes.length) n.append(el("p", { className: "muted small", textContent: "No lanes yet. The agent starts one per version it wants to try." }));
+    a.lanes.forEach((l) => n.append(renderLane(l, st.hasPrivvy)));
+    n.append(el("p", { className: "muted small", textContent: "Test records are kept in memory only. Each one is gone when its lane stops." }));
+    return n;
+  }));
+}
+
+function renderCircuit(st) {
+  const box = $("#circuit-body");
+  const c = st.circuit;
+  if (!c) {
+    box.replaceChildren(el("div", { className: "empty-box" },
+      el("p", { className: "muted", textContent: "A closed circuit between your own machines. Your laptop browses through your home computer over every network at once, with each piece split across them (Scatter), so no single network sees your traffic." }),
+      el("a", { className: "link", href: "https://localplace.dev/pro/", target: "_blank", rel: "noopener noreferrer", textContent: "Circuit comes with Pro" })));
+    return;
+  }
+  const parts = [];
+  if (c.locked) parts.push(el("p", { className: "muted", textContent: "Activate your Pro license below to use Circuit." }));
+  if (!c.configured) {
+    parts.push(el("p", { className: "muted", textContent: `Not set up on this machine (${c.machine}). On the machine that will host:` }),
+      cmdBox("localplace circuit host"),
+      el("p", { className: "muted small", textContent: "Then on your other machine, pair with the code it gives you:" }),
+      cmdBox("localplace circuit pair <code>"));
+  } else {
+    const kv = el("ul", { className: "kv" });
+    kv.append(el("li", {}, el("span", { textContent: "This machine" }), el("b", { textContent: c.machine })));
+    const live = c.live || [];
+    if (!live.length) kv.append(el("li", {}, el("span", { textContent: "Status" }), el("span", { className: "muted", textContent: "member, not running. Host: localplace circuit host · Browse: localplace circuit browse" })));
+    for (const r of live) {
+      if (r.role === "host") {
+        kv.append(el("li", {}, el("span", { textContent: "Hosting" }), el("span", { className: "pill " + (r.up ? "ok" : "bad"), textContent: r.up ? `up · ${r.streams} connections` : "relay reconnecting" })));
+      } else {
+        kv.append(el("li", {}, el("span", { textContent: "Browsing via" }), el("b", { textContent: r.host || "connecting…" })));
+        const links = el("span", { className: "links-up" });
+        (r.links || []).forEach((l) => links.append(el("span", { className: "pill " + (l.up ? "ok" : "bad"), textContent: `${l.name} ${l.up ? "up" : "down"}` })));
+        kv.append(el("li", {}, el("span", { textContent: "Networks" }), links));
+        kv.append(el("li", {}, el("span", { textContent: "Mode" }), el("span", { textContent: `${r.mode} · rtt ${r.rtt} · ${r.streams} connections${r.switches ? ` · host moved ${r.switches}×` : ""}` })));
+      }
+    }
+    kv.append(el("li", {}, el("span", { textContent: "Relay" }), el("code", { className: "small", textContent: c.relay })));
+    parts.push(kv);
+    parts.push(el("p", { className: "muted small", textContent: "To make this machine the host, run localplace circuit host here. Your other machines follow it automatically." }));
+  }
+  box.replaceChildren(...parts);
+}
+
+function renderSavings(st) {
+  const box = $("#savings-body");
+  const s = st.savings;
+  if (!s) {
+    box.replaceChildren(el("p", { className: "muted empty-box", textContent: "Once an AI agent uses localplace, this counts what it did here: commands run and pages checked in one step, and how much output localplace read so the agent didn't have to." }));
+    return;
+  }
+  const stat = (v, label) => el("div", { className: "stat" }, el("b", { textContent: v }), el("span", { textContent: label }));
+  const grid = el("div", { className: "stats" }, stat(s.sessions, `agent sessions since ${s.since}`), stat(s.calls, "tool calls"),
+    stat(s.actions, "commands and checks run"), stat(s.held, "tokens read here, not by the agent"));
+  const kv = el("ul", { className: "kv" });
+  (s.tools || []).slice(0, 6).forEach((t) => kv.append(el("li", {}, el("code", { textContent: t.name }), el("span", { className: "muted", textContent: `${t.calls} call${t.calls === 1 ? "" : "s"}${t.held !== "0" ? ` · ${t.held} held back` : ""}` }))));
+  box.replaceChildren(grid, kv, el("p", { className: "muted small", textContent: "Token counts are estimates. Full receipt: localplace savings" }));
+}
+
+function renderDevices(st) {
+  const list = $("#device-list");
+  const ds = st.devices || [];
+  $("#device-count").textContent = ds.length ? `${ds.length} across your apps` : "";
+  if (!ds.length) { list.replaceChildren(el("li", { className: "empty", textContent: "None yet. Share an app and scan its code with your phone." })); return; }
+  list.replaceChildren(...ds.map((d) => {
+    const forget = el("button", { type: "button", className: "ghost small", textContent: "Forget" });
+    forget.onclick = () => act("/api/forget", { port: d.port, id: d.id });
+    return el("li", {}, el("span", { textContent: `${d.name} · ${d.ip} · ${d.app} · last seen ${d.lastSeen}` }), forget);
+  }));
+}
+
 function render(st) {
   const sig = JSON.stringify(st);
   if (sig === last) return;
   last = sig;
   $("#edition").textContent = st.proActive ? "Pro" : "Free";
   $("#version").textContent = `Version ${st.version}`;
+
+  renderAgents(st);
+  renderCircuit(st);
+  renderSavings(st);
+  renderDevices(st);
 
   const shares = $("#shares");
   shares.replaceChildren(...(st.shares || []).map((s) => renderShare(s, st.hasPrivvy)));
@@ -112,10 +260,18 @@ function render(st) {
 
 async function refresh() {
   if (busy || document.hidden) return;
+  let st;
   try {
-    render(await api("/api/state"));
+    st = await api("/api/state");
   } catch (e) {
     showError("localplace isn't running anymore. Open it again from your applications.");
+    return;
+  }
+  try {
+    render(st);
+  } catch (e) {
+    console.error(e);
+    showError("This page hit a problem showing that. Reload it, and tell us if it keeps happening.");
   }
 }
 
