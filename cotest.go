@@ -29,6 +29,10 @@ const (
 var (
 	teamInvite func(l *lane) (string, error)
 	teamStop   func(l *lane)
+	// memberInvite opens the lane end to end to people on your Company plan
+	// (they run `localplace join <code>`); memberStop closes it.
+	memberInvite func(l *lane) (string, error)
+	memberStop   func(l *lane)
 )
 
 // relayHeader marks requests that came through the team relay (set by Pro's

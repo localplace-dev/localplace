@@ -158,6 +158,26 @@ func (w *workspace) act(rw http.ResponseWriter, r *http.Request, name string) {
 		l.mu.Lock()
 		l.teamLink = link
 		l.mu.Unlock()
+	case "member-invite":
+		if memberInvite == nil {
+			http.Error(rw, "Inviting Company members end to end is part of localplace Pro Company plans.", http.StatusPaymentRequired)
+			return
+		}
+		code, err := memberInvite(l)
+		if err != nil {
+			http.Error(rw, err.Error(), http.StatusBadRequest)
+			return
+		}
+		l.mu.Lock()
+		l.joinCode = code
+		l.mu.Unlock()
+	case "member-stop":
+		if memberStop != nil {
+			memberStop(l)
+		}
+		l.mu.Lock()
+		l.joinCode = ""
+		l.mu.Unlock()
 	case "team-stop":
 		if teamStop != nil {
 			teamStop(l)
@@ -336,6 +356,7 @@ func (w *workspace) panelData(rw http.ResponseWriter, name string) {
 	}
 	l.mu.Lock()
 	d["teamLink"] = l.teamLink
+	d["joinCode"] = l.joinCode
 	if r := l.lastRun; r != nil {
 		d["lastRun"] = map[string]any{"command": r.Command, "exit": r.ExitCode, "timedOut": r.TimedOut,
 			"took": r.Duration.Round(10 * time.Millisecond).String(), "when": r.When.UnixMilli(), "output": tailLines(r.Output, 40)}
@@ -359,6 +380,10 @@ const panelHTML = `<!doctype html><html><head><meta charset="utf-8"><title>%[1]s
 <div id="said" class="small muted" role="status"></div></section>
 <section><div class="row"><h2 class="grow">Testers</h2><span id="tally" class="small muted"></span><button id="invite" type="button" class="small-btn">Invite a tester</button></div>
 <div id="inv" hidden><p class="small inv-h">On your network</p><img id="qr" alt="QR code: scan to test this lane"><p class="small muted">Scan on a phone on this network. They'll see this lane's app and test results (never your server output or files), and can leave notes and votes.</p><code id="invlink" class="small"></code>
+<p class="small inv-h">People on your Company plan, end to end</p>
+<button id="member" type="button" class="small-btn">Invite a Company member</button>
+<div id="memberbox" hidden><p class="small muted">They run this on their computer (localplace Pro with your Company key). It opens this lane in privvy; the relay only sees sealed pieces, and nothing else on this computer is reachable.</p><code id="joincmd" class="small"></code><div class="actions"><button id="joincopy" type="button" class="small-btn">Copy</button><button id="memberstop" type="button" class="small-btn">Stop</button></div></div>
+<p class="small inv-h">Anyone else, off your network</p>
 <button id="team" type="button" class="small-btn">Invite someone off your network</button>
 <div id="teambox" hidden><p class="small inv-h">Off your network · through localplace's relay</p><img id="tqr" alt="QR code: test this lane from anywhere"><p class="small warn">Through localplace's relay: encrypted on the way, but not end-to-end. The relay keeps nothing. Anyone with this link can pair, so share it only with people you trust.</p><code id="teamlink" class="small"></code><button id="teamstop" type="button" class="small-btn">Stop the link</button></div></div>
 <ul id="people" class="small"></ul></section>
@@ -387,7 +412,7 @@ button{font:600 12.5px/1 inherit;font-family:inherit;height:30px;padding:0 10px;
 .small-btn{height:26px;margin:4px 0 6px}.grow{flex:1;margin:0}
 #inv img{display:block;width:180px;height:180px;margin:8px auto;background:#fff;border-radius:8px;padding:6px}#inv code{display:block;word-break:break-all;color:var(--muted)}
 #people{list-style:none;margin:4px 0 0;padding:0}#people li{display:flex;justify-content:space-between;padding:3px 0;color:var(--fg)}
-.who.team{color:#e3b341}.inv-h{margin:10px 0 0;font-weight:700;color:var(--fg)}#team{margin-top:10px}.warn{color:#e3b341}#tqr{display:block;width:180px;height:180px;margin:8px auto;background:#fff;border-radius:8px;padding:6px}#teambox code{display:block;word-break:break-all;color:var(--muted)}
+.who.team{color:#e3b341}.inv-h{margin:10px 0 0;font-weight:700;color:var(--fg)}#team{margin-top:10px}.warn{color:#e3b341}#tqr{display:block;width:180px;height:180px;margin:8px auto;background:#fff;border-radius:8px;padding:6px}#teambox code,#memberbox code{display:block;word-break:break-all;color:var(--muted)}
 #said{min-height:16px;margin-top:6px}
 ol{margin:0;padding:0;list-style:none}
 ol li{padding:7px 0;border-top:1px solid var(--line)}ol li:first-child{border-top:0}
@@ -420,6 +445,10 @@ $('nope').onclick=function(){act('needs-work').then(function(){say('Marked as ne
 $('invite').onclick=function(){var v=$('inv');v.hidden=!v.hidden;if(!v.hidden&&!$('qr').src)$('qr').src=base+'/invite.svg'+q;$('invite').textContent=v.hidden?'Invite a tester':'Hide'};
 $('team').onclick=function(){$('team').disabled=true;fetch(base+'/act'+q,{method:'POST',headers:{'Content-Type':'application/json','X-Localplace':'1'},body:JSON.stringify({action:'team-invite'})})
 .then(function(r){return r.ok?null:r.text()}).then(function(err){$('team').disabled=false;if(err){say(err.trim());return}teamShown='';tick()},function(){$('team').disabled=false;say('Couldn\'t open the link.')})};
+$('member').onclick=function(){$('member').disabled=true;fetch(base+'/act'+q,{method:'POST',headers:{'Content-Type':'application/json','X-Localplace':'1'},body:JSON.stringify({action:'member-invite'})})
+.then(function(r){return r.ok?null:r.text()}).then(function(err){$('member').disabled=false;if(err){say(err.trim());return}tick()},function(){$('member').disabled=false;say('Couldn\'t open it.')})};
+$('memberstop').onclick=function(){act('member-stop').then(function(){say('Stopped. Members who joined are disconnected.')})};
+$('joincopy').onclick=function(){var t=$('joincmd').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){say('Copied. Send it to them privately.')},function(){var r=document.createRange();r.selectNodeContents($('joincmd'));getSelection().removeAllRanges();getSelection().addRange(r);say('Selected: press Cmd+C to copy.')})};
 $('teamstop').onclick=function(){act('team-stop').then(function(){say('Link stopped. People who joined through it can\'t reach this lane anymore.')})};
 $('rerun').onclick=function(){act('rerun').then(function(){say('Running again…')},function(){say('Nothing to run again yet.')})};
 function record(d){var sig=JSON.stringify(d.record);if(sig===lastRec){upd();return}lastRec=sig;var ol=$('rec');ol.textContent='';
@@ -440,6 +469,8 @@ function upd(){document.querySelectorAll('.ago').forEach(function(e){e.textConte
 function show(d){$('dot').className='dot'+(d.running?'':' off');
 $('tally').textContent=d.tally||'';$('invlink').textContent=d.invite||'';
 $('team').hidden=!!d.teamLink;$('team').textContent=d.teamAvailable?'Invite someone off your network':'Invite someone off your network (Company)';
+$('member').hidden=!!d.joinCode;$('member').textContent=d.teamAvailable?'Invite a Company member':'Invite a Company member (Company)';
+$('memberbox').hidden=!d.joinCode;$('joincmd').textContent=d.joinCode?'localplace join '+d.joinCode:'';
 $('teambox').hidden=!d.teamLink;$('teamlink').textContent=d.teamLink||'';if(d.teamLink&&teamShown!==d.teamLink){teamShown=d.teamLink;$('tqr').src=base+'/invite.svg'+q+'&team=1&v='+encodeURIComponent(d.teamLink.slice(-8))}
 var pl=$('people');pl.textContent='';(d.testers||[]).forEach(function(p){var li=el('li');li.append(el('span','',p.name),el('span','muted',ago(p.when)));pl.append(li)});
 if(!(d.testers||[]).length)pl.append(el('li','muted','No one else is testing this lane yet.'));
