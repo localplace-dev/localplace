@@ -13,7 +13,6 @@ package main
 // Tokens are estimated: text is bytes/4, images are width*height/750.
 
 import (
-	"bufio"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -89,6 +88,7 @@ func (m *meter) call(name string, content []map[string]any) {
 	t := m.get(name)
 	t.Calls++
 	t.Sent += sent
+	m.persist()
 }
 
 // did records actions done and bytes of raw material read inside a call.
@@ -129,24 +129,37 @@ type savingsRecord struct {
 	Tools   map[string]*toolMeter `json:"tools"`
 }
 
-func savingsPath() string { return filepath.Join(configDir(), "savings.jsonl") }
+// One small file per session, rewritten after every call: agents often kill
+// the MCP server instead of letting it exit, so nothing waits for the end.
+func savingsDir() string { return filepath.Join(configDir(), "savings") }
 
-// save appends this session to the local receipt file and prints it on
-// stderr (stdout belongs to the protocol).
+// persist writes this session's receipt; m.mu must be held.
+func (m *meter) persist() {
+	if len(m.tools) == 0 {
+		return
+	}
+	rec := savingsRecord{When: m.start, Seconds: int(time.Since(m.start).Seconds()), Tools: m.tools}
+	b, err := json.Marshal(rec)
+	if err != nil {
+		return
+	}
+	os.MkdirAll(savingsDir(), 0o700)
+	path := filepath.Join(savingsDir(), m.start.UTC().Format("20060102-150405.000000000")+".json")
+	tmp := path + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		os.Rename(tmp, path)
+	}
+}
+
+// save writes the receipt one last time and prints it on stderr (stdout
+// belongs to the protocol).
 func (m *meter) save() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if len(m.tools) == 0 {
 		return
 	}
-	rec := savingsRecord{When: m.start, Seconds: int(time.Since(m.start).Seconds()), Tools: m.tools}
-	if b, err := json.Marshal(rec); err == nil {
-		os.MkdirAll(configDir(), 0o700)
-		if f, err := os.OpenFile(savingsPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-			f.Write(append(b, '\n'))
-			f.Close()
-		}
-	}
+	m.persist()
 	fmt.Fprint(os.Stderr, receipt("this session", 1, m.tools))
 }
 
@@ -194,17 +207,15 @@ func tok(n int64) string {
 }
 
 func loadSavings() ([]savingsRecord, error) {
-	f, err := os.Open(savingsPath())
+	files, err := filepath.Glob(filepath.Join(savingsDir(), "*.json"))
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	sort.Strings(files) // names are start times
 	var recs []savingsRecord
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), 1<<20)
-	for sc.Scan() {
+	for _, f := range files {
 		var r savingsRecord
-		if json.Unmarshal(sc.Bytes(), &r) == nil {
+		if b, err := os.ReadFile(f); err == nil && json.Unmarshal(b, &r) == nil {
 			recs = append(recs, r)
 		}
 	}
@@ -213,7 +224,7 @@ func loadSavings() ([]savingsRecord, error) {
 
 func cmdSavings(args []string) {
 	if len(args) > 0 && args[0] == "reset" {
-		os.Remove(savingsPath())
+		os.RemoveAll(savingsDir())
 		fmt.Println("Savings receipt cleared.")
 		return
 	}
@@ -234,5 +245,5 @@ func cmdSavings(args []string) {
 	fmt.Print(receipt("since "+recs[0].When.Format("Jan 2"), len(recs), all))
 	last := recs[len(recs)-1]
 	fmt.Print(receipt("last session, "+last.When.Format("Jan 2 15:04"), 1, last.Tools))
-	fmt.Printf("\nKept in %s. `localplace savings reset` clears it.\n", savingsPath())
+	fmt.Printf("\nKept in %s. `localplace savings reset` clears it.\n", savingsDir())
 }

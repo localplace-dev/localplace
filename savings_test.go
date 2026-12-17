@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+	"time"
 )
 
 func pngOf(w, h int) []byte {
@@ -38,10 +39,11 @@ func TestSavingsMeter(t *testing.T) {
 		t.Fatalf("look sent %d", lk.Sent)
 	}
 	m.save()
+	time.Sleep(time.Millisecond) // a different start time
 	m2 := newMeter()
 	m2.did("lane_run", 1, 4000)
 	m2.call("lane_run", []map[string]any{{"type": "text", "text": "done"}})
-	m2.save()
+	// No save: the agent killed the server. The receipt is already on disk.
 
 	recs, err := loadSavings()
 	if err != nil || len(recs) != 2 {
