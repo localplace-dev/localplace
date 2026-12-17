@@ -30,6 +30,8 @@ var maxLanes = 2
 // limit. Free: 1. localplace Pro: several at once (0).
 var maxPrivvyAtOnce = 1
 
+// (maxLookTargets, for the look tool, is in look.go.)
+
 // remoteLaneStart runs a lane on another computer in the chain. Pro only.
 var remoteLaneStart func(machine string, o laneOptions) (string, error)
 

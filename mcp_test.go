@@ -2,8 +2,11 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"os"
@@ -203,5 +206,30 @@ func TestLaneThatNeverListens(t *testing.T) {
 	}
 	if text, _ := c.tool("lanes", nil); !strings.Contains(text, "No lanes") {
 		t.Fatalf("failed lane should be cleaned up: %s", text)
+	}
+}
+
+func TestLookLimitsAndTiles(t *testing.T) {
+	c := startMCP(t)
+	if maxLookTargets == 1 {
+		if text, isErr := c.tool("look", map[string]any{"targets": []string{"3000", "3001"}}); !isErr || !strings.Contains(text, "Pro") {
+			t.Fatalf("free: look at two targets should point to Pro: %s", text)
+		}
+	}
+	if text, isErr := c.tool("look", map[string]any{"target": "3000", "sizes": []string{"watch"}}); !isErr || !strings.Contains(text, "phone, tablet or desktop") {
+		t.Fatalf("bad size: %s", text)
+	}
+	// A tall shot is cut into readable pieces; a normal one isn't.
+	tall := image.NewRGBA(image.Rect(0, 0, 390, 5000))
+	var buf bytes.Buffer
+	png.Encode(&buf, tall)
+	if n := len(tiles(buf.Bytes(), 844)); n != 4 {
+		t.Fatalf("5000px page at 844px screen: %d tiles, want 4", n)
+	}
+	small := image.NewRGBA(image.Rect(0, 0, 390, 844))
+	buf.Reset()
+	png.Encode(&buf, small)
+	if n := len(tiles(buf.Bytes(), 844)); n != 1 {
+		t.Fatalf("one screen: %d tiles", n)
 	}
 }

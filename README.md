@@ -141,6 +141,7 @@ Other agents: run `localplace mcp` as a stdio MCP server. Tools:
 | `lanes` / `lane_logs` / `lane_stop` | Manage lanes and read their server output |
 | `check` | Load a page from a lane or port: status, time, size, title |
 | `compare` | Load the same pages from two or more lanes and report what differs |
+| `look` | See a page: screenshots at phone/tablet/desktop size (as images) plus console errors, failed requests and layout problems (macOS for now; Pro: every lane at once) |
 | `open_privvy` | Open lanes in clean privvy windows for you to look at (Pro: several at once, e.g. every lane side by side) |
 | `apps` | Running dev servers, lanes, shares and paired phones |
 

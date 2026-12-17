@@ -68,6 +68,18 @@ func (s *mcpServer) toolList() []tool {
 				"paths":   {"string[]", "page paths to compare (default [\"/\"])"},
 			}),
 			run: s.toolCompare},
+		{name: "look",
+			desc: "See a page the way a visitor does: screenshots at phone, tablet and/or desktop size (as images), plus console errors, failed requests, " +
+				"content wider than the screen, small tap targets, broken images and tiny text. Uses privvy in a hidden, clean window. " +
+				"Use it after every UI change to check what you built. Free: one lane or port per call. Pro: several lanes at once.",
+			schema: schema(nil, map[string][2]string{
+				"target":    {"string", "lane name or port"},
+				"targets":   {"string[]", "several lanes or ports at once (Pro)"},
+				"path":      {"string", "page path (default /)"},
+				"sizes":     {"string[]", "any of phone (390x844), tablet (820x1180), desktop (1280x800); default phone and desktop"},
+				"full_page": {"boolean", "capture the whole page, not just the first screen"},
+			}),
+			rich: s.toolLook},
 		{name: "open_privvy",
 			desc: "Open lanes or ports in clean privvy windows on this computer (no cookies, cache or logins), for the user to look at as a first-time visitor. " +
 				"Free: one at a time. Pro: several at once (e.g. every lane side by side).",

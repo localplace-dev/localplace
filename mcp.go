@@ -45,7 +45,9 @@ const mcpInstructions = `localplace runs on the user's computer and keeps their 
 Use it to: show the app on the user's phone (share: returns a QR code and link to show them);
 run several versions side by side in "lanes" (lane_start: a git branch/commit or folder, each in
 its own worktree and port) and test them against each other (check, compare); and open any of
-them in a clean privvy window (open_privvy) for the user to look at. Free: lanes on this computer
+them in a clean privvy window (open_privvy) for the user to look at. Use look to SEE a page: screenshots at
+phone/tablet/desktop size plus console errors, failed requests and layout problems; look after every
+UI change instead of assuming it works. Free: lanes on this computer
 (2 at a time) and one phone per app. localplace Pro: unlimited lanes, more devices, and lanes on
 other computers in the user's chain.`
 
@@ -134,14 +136,19 @@ func (s *mcpServer) handle(m rpcMsg) {
 		if len(p.Arguments) == 0 {
 			p.Arguments = json.RawMessage("{}")
 		}
-		text, err := t.run(p.Arguments)
+		var content []map[string]any
+		var err error
+		if t.rich != nil {
+			content, err = t.rich(p.Arguments)
+		} else {
+			var text string
+			text, err = t.run(p.Arguments)
+			content = []map[string]any{{"type": "text", "text": text}}
+		}
 		if err != nil {
-			text = err.Error()
+			content = []map[string]any{{"type": "text", "text": err.Error()}}
 		}
-		reply.Result = map[string]any{
-			"content": []map[string]any{{"type": "text", "text": text}},
-			"isError": err != nil,
-		}
+		reply.Result = map[string]any{"content": content, "isError": err != nil}
 	default:
 		reply.Error = &rpcError{-32601, fmt.Sprintf("method not found: %s", m.Method)}
 	}
@@ -152,6 +159,7 @@ type tool struct {
 	name, desc string
 	schema     map[string]any
 	run        func(args json.RawMessage) (string, error)
+	rich       func(args json.RawMessage) ([]map[string]any, error) // text and images
 }
 
 // schema builds a JSON Schema object: props maps name → [type, description].
