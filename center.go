@@ -72,7 +72,7 @@ func newCenter() *center {
 
 // url is what the tray icon opens: it carries the secret once.
 // open shows the command center: in its own window where there is one
-// (macOS), otherwise in the browser.
+// (macOS, Windows), otherwise in the browser.
 func (c *center) open() { c.openAt("") }
 
 // openAt shows the command center at a part of the page: "#signin" opens
@@ -214,9 +214,9 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var body struct {
-		Port int    `json:"port"`
-		ID   string `json:"id"`
-		On   bool   `json:"on"`
+		Port  int    `json:"port"`
+		ID    string `json:"id"`
+		On    bool   `json:"on"`
 		Key   string `json:"key"`
 		Email string `json:"email"`
 		Code  string `json:"code"`
@@ -583,6 +583,7 @@ func alreadyRunningAt(hash string) bool {
 	if hash == "#signin" {
 		show += "&signin=1"
 	}
+	allowForeground()
 	if resp, err := cl.Post(show, "text/plain", nil); err == nil && resp.StatusCode == http.StatusOK {
 		resp.Body.Close()
 		return true

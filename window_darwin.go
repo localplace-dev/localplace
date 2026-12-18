@@ -20,3 +20,6 @@ func showCenterWindow(u string) bool {
 	C.lpShowWindow(cu)
 	return true
 }
+
+// allowForeground: macOS activates the running app itself.
+func allowForeground() {}

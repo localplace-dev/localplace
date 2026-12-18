@@ -50,9 +50,9 @@ const INSTALL = {
   },
   windows: {
     label: "Windows",
-    files: [["x64", "localplace-windows-amd64.exe"], ["ARM64", "localplace-windows-arm64.exe"]],
-    steps: null,
-    note: <>Double-click it: an @ appears in the system tray, with your apps one click away. If the firewall asks, allow <b>Private networks</b>.</>,
+    files: [],
+    steps: ["irm https://localplace.dev/install-windows.txt | iex"],
+    note: <>Run it in PowerShell. Installs the localplace app, with privvy next to it, and the <code>localplace</code> command, then opens it in its own window; sign in at the top right for Pro. If the firewall asks, allow <b>Private networks</b>. Or download just the app (<a href={`${APP}/localplace-windows-amd64.exe`}>x64</a>, <a href={`${APP}/localplace-windows-arm64.exe`}>ARM64</a>) and double-click it; Windows may ask you to click <b>More info</b>, then <b>Run anyway</b>.</>,
   },
   linux: {
     label: "Linux",
@@ -118,8 +118,8 @@ function Home() {
             <p className="stand">Know it works before you merge.</p>
             <p className="lead">Run every version of your app side by side, try each one on your real phone and in a clean browser, run your checks, and merge the best one. Your AI agent can do the testing for you.</p>
             <div className="cta">
-              {os === "mac"
-                ? <a className="btn primary" href="#install">Install for macOS</a>
+              {os === "mac" || os === "windows"
+                ? <a className="btn primary" href="#install">Install for {INSTALL[os].label}</a>
                 : mainFile
                 ? <a className="btn primary" href={`${APP}/${mainFile}`}>Download for {INSTALL[os].label}</a>
                 : <a className="btn primary" href="#install">Download</a>}

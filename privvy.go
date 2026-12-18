@@ -26,6 +26,13 @@ func privvyPath() string {
 			return filepath.Clean(p)
 		}
 	}
+	// Windows installs them side by side: localplace.exe and privvy.exe.
+	if self, err := os.Executable(); err == nil && runtime.GOOS == "windows" {
+		p := filepath.Join(filepath.Dir(self), "privvy.exe")
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			return p
+		}
+	}
 	if p, err := exec.LookPath("privvy"); err == nil {
 		return p
 	}
@@ -38,7 +45,7 @@ func privvyPath() string {
 			filepath.Join(home, ".local/bin/privvy")}
 	case "windows":
 		if d := os.Getenv("LOCALAPPDATA"); d != "" {
-			cands = []string{filepath.Join(d, "Programs", "privvy", "privvy.exe")}
+			cands = []string{filepath.Join(d, "Programs", "localplace", "privvy.exe"), filepath.Join(d, "Programs", "privvy", "privvy.exe")}
 		}
 	default:
 		cands = []string{filepath.Join(home, ".local/bin/privvy"), "/usr/local/bin/privvy"}
