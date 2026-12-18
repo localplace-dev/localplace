@@ -61,7 +61,7 @@ h3 { font-size: 16px; font-weight: 600; }
 .top-inner { display: flex; align-items: center; justify-content: space-between; height: 60px; }
 .name { display: inline-flex; align-items: center; gap: 9px; color: var(--fg); font-weight: 650; font-size: 17px; }
 .name:hover { text-decoration: none; }
-.name img { border-radius: 6px; }
+.name img { border-radius: 8px; box-shadow: 0 4px 16px -6px rgba(120, 150, 255, 0.55); }
 .top nav { display: flex; align-items: center; gap: 22px; font-size: 15px; }
 .top nav a { color: var(--muted); }
 .top nav a:hover, .top nav a[aria-current="page"] { color: var(--fg); text-decoration: none; }

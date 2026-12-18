@@ -72,7 +72,7 @@ export function Header({ page }) {
     <header className="top">
       <div className="wrap top-inner">
         <a className="name" href="/">
-          <img src="/icon.svg" alt="" width="24" height="24" />
+          <img src="/mark.svg" alt="" width="26" height="26" />
           localplace
         </a>
         <nav aria-label="Main">
