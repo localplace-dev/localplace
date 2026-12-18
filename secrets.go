@@ -56,11 +56,8 @@ func parseEnv(r io.Reader) [][2]string {
 
 // inside reports whether rel stays inside the project folder.
 func inside(rel string) bool {
-	if rel == "" || filepath.IsAbs(rel) {
-		return false
-	}
-	c := filepath.Clean(rel)
-	return c != ".." && !strings.HasPrefix(c, ".."+string(filepath.Separator))
+	// IsLocal also refuses what's absolute only on Windows: \etc, C:x, NUL.
+	return filepath.IsLocal(rel)
 }
 
 // bringIn loads the lane's env file and secrets, and copies its data.
