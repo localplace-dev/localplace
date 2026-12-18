@@ -392,3 +392,94 @@ body { background: transparent; }
 .loop-next { margin-top: 16px; }
 @media (max-width: 960px) { .loop { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 640px) { .loop { grid-template-columns: 1fr; gap: 8px; } .loop a { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 2px; padding: 12px 14px; } .loop-head { grid-row: span 3; margin: 0; } .loop-head svg { display: none; } .loop small { padding-top: 0; } .loop-next { text-align: center; } }
+
+/* =====================================================================
+   Space glass: one look for the site and the command center.
+   A deep night sky (nebula above, a faint dusk glow on the horizon),
+   stars on top, and frosted-glass panels floating over it. Always dark.
+   ===================================================================== */
+:root {
+  color-scheme: dark;
+  --bg: #05060d;
+  --bg-soft: rgba(255, 255, 255, 0.035);
+  --fg: #eef1f8;
+  --muted: rgba(214, 222, 240, 0.64);
+  --line: rgba(255, 255, 255, 0.10);
+  --card: rgba(255, 255, 255, 0.05);
+  --code-bg: rgba(255, 255, 255, 0.07);
+  --accent: #8fb3ff;
+  --accent-fg: #060814;
+  --accent-soft: rgba(143, 179, 255, 0.14);
+  --ok: #5fd38a;
+  --radius: 20px;
+  --glass: rgba(255, 255, 255, 0.05);
+  --glass-hover: rgba(255, 255, 255, 0.08);
+  --glass-line: rgba(255, 255, 255, 0.11);
+  --glass-blur: blur(18px) saturate(140%);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 60px -28px rgba(0, 0, 0, 0.8);
+}
+html {
+  background:
+    radial-gradient(900px 560px at 8% -6%, rgba(124, 92, 230, 0.42), transparent 62%),
+    radial-gradient(1100px 640px at 96% -14%, rgba(56, 112, 236, 0.44), transparent 60%),
+    radial-gradient(700px 380px at 70% 38%, rgba(70, 60, 170, 0.16), transparent 70%),
+    radial-gradient(1500px 440px at 50% 120%, rgba(255, 156, 100, 0.26), transparent 64%),
+    radial-gradient(1300px 540px at 50% 106%, rgba(80, 132, 220, 0.26), transparent 66%),
+    linear-gradient(180deg, #070a1c 0%, #05060d 46%, #080b18 100%);
+  background-attachment: fixed;
+}
+.band { background: transparent; border-color: transparent; }
+
+/* Glass panels */
+.feature, .step, .loop a, .plan, .pro-cta, .note-box, .also, .dev-note, .eco-card, .wires, .file, .cmd,
+.term, .faq, .install .tab-panel, .who-chip, .node, .tabs, .toggle, .video-frame {
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow);
+}
+.feature, .step, .loop a, .plan, .pro-cta, .also, .dev-note, .eco-card, .wires { border-radius: 22px; }
+/* A frosted sheen: lighter at the top edge, like light catching the glass. */
+.feature, .step, .loop a, .plan, .pro-cta, .note-box, .also, .dev-note, .eco-card, .wires, .faq, .install .tab-panel, .term {
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(255, 255, 255, 0.07), transparent 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+}
+.feature:hover, .loop a:hover, .file:hover { background: var(--glass-hover); border-color: rgba(255, 255, 255, 0.18); }
+.faq { border-radius: 22px; padding: 4px 22px; }
+.faq details:last-child { border-bottom: 0; }
+.install .tab-panel { border-radius: 22px; padding: 18px; }
+.video-frame { border-radius: 26px; padding: 6px; }
+.video-frame video { border-radius: 20px; }
+.term { border-radius: 18px; }
+.term-bar { background: rgba(255, 255, 255, 0.04); }
+.phone { background: rgba(10, 14, 30, 0.7); border-color: var(--glass-line); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.phone-screen, .ph-paired { background: rgba(255, 255, 255, 0.04); }
+.plan.featured { border-color: rgba(143, 179, 255, 0.55); box-shadow: 0 0 0 1px rgba(143, 179, 255, 0.35), 0 0 60px -10px rgba(143, 179, 255, 0.35), var(--shadow); }
+.compare th { background: rgba(255, 255, 255, 0.04); }
+.tabs button.on, .toggle button.on { background: rgba(255, 255, 255, 0.12); }
+
+/* Pills: white primary, glass secondary */
+.btn { height: 46px; padding: 0 22px; border-radius: 999px; font-weight: 650; background: var(--glass); border: 1px solid var(--glass-line); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.btn:hover { background: var(--glass-hover); border-color: rgba(255, 255, 255, 0.22); }
+.btn.primary { background: #f4f6fc; border-color: #f4f6fc; color: #070a16; box-shadow: 0 8px 30px -10px rgba(190, 210, 255, 0.55); }
+.btn.primary:hover { background: #ffffff; }
+.copy { border-radius: 999px; background: rgba(255, 255, 255, 0.06); border-color: var(--glass-line); }
+
+/* Chips and labels, like a small "CARD" tag */
+.eyebrow { display: inline-block; font: 700 11.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--fg); padding: 8px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--glass-line); }
+.pro-tag { background: rgba(143, 179, 255, 0.16); color: #cfe0ff; border: 1px solid rgba(143, 179, 255, 0.3); }
+.who-chip { border-radius: 999px; }
+.num { background: rgba(143, 179, 255, 0.16); color: #cfe0ff; }
+
+/* Type: bigger, bolder, tighter */
+h1 { font-weight: 800; letter-spacing: -0.035em; }
+h2 { font-weight: 750; letter-spacing: -0.025em; font-size: clamp(26px, 3.4vw, 36px); }
+h3 { font-weight: 650; }
+.lead { color: var(--muted); }
+.stand { background: linear-gradient(90deg, #ffffff, #c9d8ff 60%, #ffd2b8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Header: a glass bar */
+.top { background: rgba(6, 8, 18, 0.55); border-bottom: 1px solid rgba(255, 255, 255, 0.07); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.top nav .gh { border-radius: 999px; background: rgba(255, 255, 255, 0.06); border-color: var(--glass-line); }

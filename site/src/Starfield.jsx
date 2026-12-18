@@ -58,7 +58,7 @@ export default function Starfield() {
     }
 
     function draw(now, still) {
-      const isDark = dark.matches;
+      const isDark = true; // the site is always a night sky
       ctx.clearRect(0, 0, w, h);
       const t = now / 1000;
       for (const s of stars) {

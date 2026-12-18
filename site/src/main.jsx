@@ -115,7 +115,7 @@ function Home() {
         <section className="hero wrap">
           <div className="hero-copy rise">
             <p className="eyebrow">Better local development, with or without AI</p>
-            <h1>Build better<br /><span className="at"><picture><source srcSet="/logo-dark.svg" media="(prefers-color-scheme: dark)" /><img src="/logo.svg" alt="@" width="120" height="120" /></picture></span> localplace</h1>
+            <h1>Build better<br /><span className="at"><img src="/logo-dark.svg" alt="@" width="120" height="120" /></span> localplace</h1>
             <p className="stand">Know it works before you merge.</p>
             <p className="lead">Run every version of your app side by side, try each one on your real phone and in a clean browser, run your checks, and merge the best one. Your AI agent can do the testing for you.</p>
             <div className="cta">
