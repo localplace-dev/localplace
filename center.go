@@ -101,7 +101,7 @@ func (c *center) serve() (*http.Server, error) {
 
 func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src http://127.0.0.1:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-store")
@@ -223,6 +223,7 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		Name  string `json:"name"`
 		Room  string `json:"room"`
 		Text  string `json:"text"`
+		Lane  string `json:"lane"`
 	}
 	if r.Method == http.MethodPost {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 40<<10)).Decode(&body); err != nil {
@@ -320,7 +321,7 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		c.restartAll() // running shares go back to the free limits
 		writeJSON(w, c.state())
 	case strings.HasPrefix(r.URL.Path, "/api/talk"):
-		talkAPI(w, r, body.Name, body.Room, body.Text, body.Code)
+		talkAPI(w, r, body.Name, body.Room, body.Text, body.Code, body.Lane)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/quit":
 		writeJSON(w, map[string]bool{"ok": true})
 		go c.shutdown()

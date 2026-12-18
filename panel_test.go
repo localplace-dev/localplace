@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +36,26 @@ func TestPanelTalksToAgent(t *testing.T) {
 	var live struct{ Dash string }
 	json.Unmarshal(readLive("agent")[0], &live)
 	base, token, _ := strings.Cut(live.Dash, "/ws/dash?t=")
+	// privvy's tabs find this lane's sidebar by its port.
+	res, err := http.Get(base + "/ws/state?t=" + token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st struct{ Tabs []wsTab }
+	json.NewDecoder(res.Body).Decode(&st)
+	res.Body.Close()
+	for _, tab := range st.Tabs {
+		if tab.Name != "try-a" {
+			continue
+		}
+		port, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(tab.URL, "http://localhost:"), "/"))
+		if got := lanePanelURL(port); got != tab.Panel || got == "" {
+			t.Fatalf("panel-url %d = %q, want %q", port, got, tab.Panel)
+		}
+	}
+	if lanePanelURL(1) != "" {
+		t.Fatal("no lane on port 1")
+	}
 	act := func(body string, header bool) int {
 		req, _ := http.NewRequest("POST", base+"/ws/panel/try-a/act?t="+token, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -89,7 +110,7 @@ func TestPanelTalksToAgent(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	res, err := http.Get(base + "/ws/panel/try-a/data?t=" + token)
+	res, err = http.Get(base + "/ws/panel/try-a/data?t=" + token)
 	if err != nil {
 		t.Fatal(err)
 	}

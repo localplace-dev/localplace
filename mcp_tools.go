@@ -175,8 +175,8 @@ func (s *mcpServer) toolList() []tool {
 			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}}),
 			run:    s.toolTabFocus},
 		{name: "open_privvy",
-			desc: "Open lanes or ports in clean privvy windows on this computer (no cookies, cache or logins), for the user to look at as a first-time visitor. " +
-				"Free: one at a time. Pro: several at once (e.g. every lane side by side).",
+			desc: "Open lanes or ports in a clean privvy window on this computer (no cookies, cache or logins), for the user to look at as a first-time visitor. " +
+				"Several open as tabs in one window, and a lane's tab shows its sidebar: the branch's agent talk and test record. Free: one at a time. Pro: several at once.",
 			schema: schema(nil, map[string][2]string{
 				"target":  {"string", "lane name or port"},
 				"targets": {"string[]", "several lane names or ports to open at once (Pro)"},
@@ -193,6 +193,7 @@ func (s *mcpServer) toolList() []tool {
 			schema: schema([]string{"text"}, map[string][2]string{
 				"text": {"string", "the message"},
 				"room": {"string", "room name (default: the only room)"},
+				"lane": {"string", "the lane (or branch) this is about, so it shows beside that version in privvy and the localplace app. Leave out for the whole project"},
 			}),
 			run: s.toolTalkSend},
 		{name: "talk_read",
@@ -814,18 +815,22 @@ func (s *mcpServer) toolOpenPrivvy(args json.RawMessage) (string, error) {
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
-	var opened []string
+	var opened, urls []string
 	for _, t := range targets {
 		port, what, err := s.resolve(t)
 		if err != nil {
 			return "", err
 		}
-		if err := openInPrivvy(fmt.Sprintf("http://localhost:%d%s", port, path)); err != nil {
-			return "", err
-		}
+		urls = append(urls, fmt.Sprintf("http://localhost:%d%s", port, path))
 		opened = append(opened, what+path)
 	}
-	return fmt.Sprintf("Opened in clean privvy windows on this computer: %s.", strings.Join(opened, ", ")), nil
+	if err := openInPrivvyTabs(urls); err != nil {
+		return "", err
+	}
+	if len(urls) > 1 {
+		return fmt.Sprintf("Opened in one clean privvy window, a tab each, on this computer: %s. Lane tabs show the lane sidebar (its talk and test record).", strings.Join(opened, ", ")), nil
+	}
+	return fmt.Sprintf("Opened in a clean privvy window on this computer: %s.", strings.Join(opened, ", ")), nil
 }
 
 func (s *mcpServer) toolWorkspaceOpen(json.RawMessage) (string, error) {

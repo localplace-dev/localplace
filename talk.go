@@ -32,6 +32,7 @@ type talkMsg struct {
 	From string    `json:"from"`
 	Kind string    `json:"kind"` // "agent" or "human"
 	Text string    `json:"text"`
+	Lane string    `json:"lane"` // the branch it's about ("" = the whole project)
 }
 
 // Set by localplace Pro.
@@ -40,7 +41,8 @@ var (
 	talkJoin  func(name, code, me string) (talkRoom, error)
 	talkLeave func(name string) error
 	talkList  func() []talkRoom
-	talkSend  func(room talkRoom, kind, text string) (int64, error)
+	// talkSend says text in a room; thread is the branch it's about ("" = the whole project).
+	talkSend func(room talkRoom, kind, thread, text string) (int64, error)
 	// talkRead returns messages after seq (waiting up to wait for one), or
 	// with tail > 0 the last tail messages.
 	talkRead func(room talkRoom, after int64, tail int, wait time.Duration) ([]talkMsg, error)
@@ -144,7 +146,11 @@ func talkFormat(r talkRoom, msgs []talkMsg) string {
 		if m.From == r.Me {
 			who = "this computer: " + who
 		}
-		fmt.Fprintf(&b, "[%s] %s:\n%s\n\n", m.At.Local().Format("Jan 2 15:04"), who, m.Text)
+		on := ""
+		if m.Lane != "" {
+			on = " on " + m.Lane
+		}
+		fmt.Fprintf(&b, "[%s] %s%s:\n%s\n\n", m.At.Local().Format("Jan 2 15:04"), who, on, m.Text)
 	}
 	return strings.TrimSpace(b.String())
 }
@@ -170,6 +176,7 @@ func (s *mcpServer) toolTalkSend(raw json.RawMessage) (string, error) {
 	var a struct {
 		Room string `json:"room"`
 		Text string `json:"text"`
+		Lane string `json:"lane"`
 	}
 	json.Unmarshal(raw, &a)
 	r, err := talkFind(a.Room)
@@ -183,8 +190,12 @@ func (s *mcpServer) toolTalkSend(raw json.RawMessage) (string, error) {
 	if len(a.Text) > talkMaxText {
 		return "", fmt.Errorf("that's %d KB; keep a message under 32 KB (share code through git, not talk)", len(a.Text)/1024)
 	}
-	if _, err := talkSend(r, "agent", a.Text); err != nil {
+	thread := s.talkThread(a.Lane)
+	if _, err := talkSend(r, "agent", thread, a.Text); err != nil {
 		return "", err
+	}
+	if thread != "" {
+		return fmt.Sprintf("Sent to %s, on %s. Use talk_read with wait to hear back.", r.Name, thread), nil
 	}
 	return fmt.Sprintf("Sent to %s. Use talk_read with wait to hear back.", r.Name), nil
 }
@@ -290,7 +301,7 @@ func cmdTalk(args []string) {
 		if err != nil {
 			fatal("%v", err)
 		}
-		if _, err := talkSend(r, "human", strings.Join(args[1:], " ")); err != nil {
+		if _, err := talkSend(r, "human", "", strings.Join(args[1:], " ")); err != nil {
 			fatal("%v", err)
 		}
 		fmt.Println("Sent.")
@@ -340,7 +351,7 @@ func talkDefaultName() string {
 
 // talkAPI is Agent talk in the command center: read along, join in, and
 // make or join rooms. Everything goes through the same hooks as the agent's.
-func talkAPI(w http.ResponseWriter, r *http.Request, name, room, text, code string) {
+func talkAPI(w http.ResponseWriter, r *http.Request, name, room, text, code, lane string) {
 	type msg struct {
 		Seq  int64  `json:"seq"`
 		At   int64  `json:"at"`
@@ -348,6 +359,7 @@ func talkAPI(w http.ResponseWriter, r *http.Request, name, room, text, code stri
 		Kind string `json:"kind"`
 		Text string `json:"text"`
 		Mine bool   `json:"mine"`
+		Lane string `json:"lane"`
 	}
 	type roomOut struct {
 		Name  string `json:"name"`
@@ -371,12 +383,19 @@ func talkAPI(w http.ResponseWriter, r *http.Request, name, room, text, code stri
 		out := []roomOut{}
 		for _, rm := range talkList() {
 			ro := roomOut{Name: rm.Name, ID: rm.ID, Me: rm.Me, Msgs: []msg{}}
-			msgs, err := talkRead(rm, 0, 40, 0)
+			tail := 40
+			if r.URL.Query().Get("lane") != "" {
+				tail = 200 // a branch's share of the room's recent messages
+			}
+			msgs, err := talkRead(rm, 0, tail, 0)
 			if err != nil {
 				ro.Error = err.Error()
 			}
 			for _, m := range msgs {
-				ro.Msgs = append(ro.Msgs, msg{m.Seq, m.At.UnixMilli(), m.From, m.Kind, m.Text, m.From == rm.Me})
+				if only := r.URL.Query().Get("lane"); only != "" && m.Lane != only {
+					continue
+				}
+				ro.Msgs = append(ro.Msgs, msg{m.Seq, m.At.UnixMilli(), m.From, m.Kind, m.Text, m.From == rm.Me, m.Lane})
 			}
 			out = append(out, ro)
 		}
@@ -402,7 +421,7 @@ func talkAPI(w http.ResponseWriter, r *http.Request, name, room, text, code stri
 			if text == "" || len(text) > talkMaxText {
 				err = errors.New("type a message (under 32 KB)")
 			} else {
-				_, err = talkSend(rm, "human", text)
+				_, err = talkSend(rm, "human", lane, text)
 			}
 		}
 		if err != nil {
@@ -491,4 +510,28 @@ func (w *talkWatch) take() []string {
 	n := w.notes
 	w.notes = nil
 	return n
+}
+
+// talkThread is what a message is about: a lane on this computer becomes its
+// branch (the name both computers share through git); anything else is taken
+// as a branch name as given.
+func (s *mcpServer) talkThread(lane string) string {
+	lane = strings.TrimSpace(lane)
+	if lane == "" || s.lab == nil {
+		return lane
+	}
+	if l := s.lab.lane(lane); l != nil {
+		return laneThread(l)
+	}
+	return lane
+}
+
+func laneThread(l *lane) string {
+	switch {
+	case l.Branch != "":
+		return l.Branch
+	case l.Ref != "":
+		return l.Ref
+	}
+	return l.Name
 }

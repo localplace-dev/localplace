@@ -237,6 +237,7 @@ function render(st) {
   $("#version").textContent = `Version ${st.version}`;
 
   renderAgents(st);
+  renderNav(st);
   renderCircuit(st);
   renderSavings(st);
   renderDevices(st);
@@ -361,13 +362,66 @@ $("#quit").addEventListener("click", async () => {
   document.body.replaceChildren(el("main", {}, el("p", { className: "card", textContent: "localplace has quit. Sharing is off. You can close this tab." })));
 });
 
+// The left column: Home, Agent talk, and every branch an agent runs. A
+// branch opens its sidebar (Talk and Lane), the same page privvy shows.
+let view = "home";      // home | talk | lane
+let viewLane = null;    // {key, name, branch, port, panel} while a branch is open
+
+function laneKey(a, l) { return a.dir + "|" + l.name; }
+
+function renderNav(st) {
+  const box = $("#nav-lanes");
+  const lanes = [];
+  for (const a of st.agents || []) for (const l of a.lanes || []) lanes.push({ key: laneKey(a, l), ...l });
+  if (!lanes.length) {
+    box.replaceChildren(el("p", { className: "muted small nav-empty", textContent: "When your AI agent runs lanes, each branch shows up here." }));
+  } else {
+    box.replaceChildren(...lanes.map((l) => {
+      const dot = el("span", { className: "dot " + (l.fail ? "bad" : l.pass ? "ok" : "") });
+      const b = el("button", { type: "button", className: "nav lane" + (view === "lane" && viewLane && viewLane.key === l.key ? " on" : "") },
+        dot, el("span", { className: "nav-name", textContent: l.branch || l.name }));
+      b.title = `${l.name} · localhost:${l.port}`;
+      b.onclick = () => openLane(l);
+      return b;
+    }));
+  }
+  if (view === "lane" && viewLane) {
+    const now = lanes.find((l) => l.key === viewLane.key);
+    if (!now) setView("home"); else viewLane = now;
+  }
+}
+
+function openLane(l) {
+  viewLane = l;
+  $("#lv-name").textContent = l.branch || l.name;
+  $("#lv-sub").textContent = `lane ${l.name} · localhost:${l.port}`;
+  if ($("#lv-frame").src !== l.panel) $("#lv-frame").src = l.panel;
+  setView("lane");
+  last = ""; refresh();
+}
+
+function setView(v) {
+  view = v;
+  document.querySelectorAll("#side .nav[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
+  document.querySelectorAll("#side .nav.lane").forEach((b) => b.classList.remove("on"));
+  $("#lane-view").hidden = v !== "lane";
+  document.querySelector("main").hidden = v === "lane";
+  document.body.dataset.view = v;
+  window.scrollTo(0, 0);
+}
+
+document.querySelectorAll("#side .nav[data-view]").forEach((b) => (b.onclick = () => { setView(b.dataset.view); last = ""; refresh(); }));
+$("#lv-privvy").addEventListener("click", () => {
+  if (viewLane) act("/api/lane-privvy", { port: viewLane.port });
+});
+
 // Agent talk: its own loop, so typing a message never loses to a redraw.
 const talkViews = new Map(); // room id -> {box, log, last}
 
 function talkMessage(m) {
   const who = m.kind === "human" ? `${m.from} (person)` : `${m.from}'s agent`;
   return el("li", { className: "talk-msg " + m.kind + (m.mine ? " mine" : "") },
-    el("div", { className: "talk-who" }, el("b", { textContent: who }), " ", agoSpan(m.at)),
+    el("div", { className: "talk-who" }, el("b", { textContent: who }), m.lane ? ` · on ${m.lane} ` : " ", agoSpan(m.at)),
     el("div", { className: "talk-text", textContent: m.text }));
 }
 

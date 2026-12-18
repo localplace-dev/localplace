@@ -216,3 +216,31 @@ h2 { font-size: 20px; font-weight: 750; letter-spacing: -0.02em; margin-bottom: 
 .talk-text { white-space: pre-wrap; word-break: break-word; font-size: 14px; }
 .talk-say textarea { flex: 1; resize: vertical; min-height: 40px; font: inherit; color: inherit; background: rgba(255, 255, 255, 0.05); border: 0; border-radius: 12px; padding: 9px 12px; }
 #talk-setup { margin-top: 12px; }
+
+/* Layout: the left column (Home, Agent talk, branches) and the page */
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 0 28px; max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+.layout > main { margin: 0; max-width: 860px; width: 100%; }
+.side { position: sticky; top: 76px; align-self: start; display: flex; flex-direction: column; gap: 2px; padding-top: 24px; max-height: calc(100vh - 90px); overflow-y: auto; }
+.side .nav { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; color: var(--muted, #9aa3b8); font-size: 14px; cursor: pointer; }
+.side .nav:hover { background: rgba(255, 255, 255, 0.05); color: var(--fg); }
+.side .nav.on { background: rgba(255, 255, 255, 0.09); color: var(--fg); }
+.side .nav:focus-visible { outline: 2px solid #7f9bff; }
+.nav-h { margin: 18px 12px 6px; font: 700 10.5px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--muted, #9aa3b8); }
+.nav-empty { margin: 0 12px; }
+.nav-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side .dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); flex: none; }
+.side .dot.ok { background: #3ddc84; } .side .dot.bad { background: #ff6b6b; }
+body[data-view="talk"] main > *:not(#talk):not(#error) { display: none; }
+.lane-view { padding-top: 24px; display: flex; flex-direction: column; gap: 12px; height: calc(100vh - 100px); }
+.lane-view[hidden] { display: none; }
+.lane-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.lane-head h2 { margin: 0; }
+#lv-frame { flex: 1; width: 100%; border: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.03); }
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; }
+  .side { position: static; flex-direction: row; flex-wrap: wrap; max-height: none; padding-top: 12px; }
+  .nav-h, .nav-empty { display: none; }
+}
+.side { grid-column: 1; grid-row: 1; }
+.lane-view, .layout > main { grid-column: 2; grid-row: 1; }
+@media (max-width: 760px) { .side, .lane-view, .layout > main { grid-column: 1; grid-row: auto; } }

@@ -20,6 +20,17 @@
   </div>
 </header>
 
+<div class="layout">
+<nav id="side" class="side" aria-label="localplace">
+  <button type="button" class="nav on" data-view="home">Home</button>
+  <button type="button" class="nav" data-view="talk">Agent talk</button>
+  <p class="nav-h">Branches</p>
+  <div id="nav-lanes"><p class="muted small nav-empty">When your AI agent runs lanes, each branch shows up here.</p></div>
+</nav>
+<section id="lane-view" class="lane-view" hidden>
+  <div class="lane-head"><div><h2 id="lv-name"></h2><span id="lv-sub" class="muted small"></span></div><div class="lane-actions"><button id="lv-privvy" type="button" class="ghost">Open in privvy</button></div></div>
+  <iframe id="lv-frame" title="This branch: talk and data"></iframe>
+</section>
 <main>
   <div class="intro">
     <p class="eyebrow">Better local development</p>
@@ -93,6 +104,7 @@
 
   <p class="foot muted">Only this computer can open this page. <span id="version"></span></p>
 </main>
+</div>
 
 <dialog id="acct-dialog" class="acct-dialog" aria-labelledby="acct-title">
   <h2 id="acct-title">Sign in to localplace</h2>

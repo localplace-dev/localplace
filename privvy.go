@@ -75,6 +75,29 @@ func openInPrivvy(u string) error {
 	return nil
 }
 
+// openInPrivvyTabs opens several pages as tabs in one clean privvy window
+// (privvy 0.1.12+), or a window each with an older privvy.
+func openInPrivvyTabs(urls []string) error {
+	p := privvyPath()
+	if p == "" {
+		return fmt.Errorf("%s", privvyMissing)
+	}
+	if len(urls) < 2 || !privvyAtLeast(p, [3]int{0, 1, 12}) {
+		for _, u := range urls {
+			if err := openInPrivvy(u); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	cmd := exec.Command(p, append([]string{"--tabs"}, urls...)...)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("could not start privvy: %w", err)
+	}
+	go cmd.Wait()
+	return nil
+}
+
 // cleanURL is the address privvy opens for a share: the app itself when it's
 // on this computer, otherwise localplace's own link on this computer.
 func (s *share) cleanURL() string {
