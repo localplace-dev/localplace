@@ -40,7 +40,14 @@ var centerFiles embed.FS
 var (
 	proStatus   func() (active bool, msg string)
 	proActivate func(key string) (msg string, err error)
+	// Sign in with an email: a code is emailed, then the code activates the plan.
+	proSignInStart  func(email string) error
+	proSignInVerify func(email, code string) (msg string, err error)
 )
+
+// accountURL is where anyone signs in to their Pro or Company plan (and
+// downloads Pro, which is a separate app from the free one).
+const accountURL = "https://localplace-pro.localplace.workers.dev/account"
 
 // Ports dev servers commonly use, checked to suggest apps to share.
 var commonPorts = []int{3000, 3001, 4000, 4200, 4321, 5000, 5173, 5174, 8000, 8080, 8081, 8888, 1313, 19006}
@@ -149,6 +156,8 @@ type stateInfo struct {
 	ProActive    bool        `json:"proActive"`
 	ProMessage   string      `json:"proMessage"`
 	CanActivate  bool        `json:"canActivate"`
+	CanSignIn    bool        `json:"canSignIn"`
+	AccountURL   string      `json:"accountURL"`
 	Shares       []shareInfo `json:"shares"`
 	Detected     []int       `json:"detected"`
 	StartAtLogin bool        `json:"startAtLogin"`
@@ -178,7 +187,9 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		Port int    `json:"port"`
 		ID   string `json:"id"`
 		On   bool   `json:"on"`
-		Key  string `json:"key"`
+		Key   string `json:"key"`
+		Email string `json:"email"`
+		Code  string `json:"code"`
 	}
 	if r.Method == http.MethodPost {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
@@ -238,6 +249,27 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if _, err := proActivate(body.Key); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		c.restartAll() // so running shares pick up Pro features
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/signin/start":
+		if proSignInStart == nil {
+			apiError(w, "This is the free version. Sign in at "+accountURL+" to download localplace Pro.")
+			return
+		}
+		if err := proSignInStart(body.Email); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/signin/verify":
+		if proSignInVerify == nil {
+			apiError(w, "This is the free version.")
+			return
+		}
+		if _, err := proSignInVerify(body.Email, body.Code); err != nil {
 			apiError(w, err.Error())
 			return
 		}
@@ -360,7 +392,7 @@ func (c *center) running() int {
 }
 
 func (c *center) state() stateInfo {
-	out := stateInfo{Version: version, Edition: edition, CanActivate: proActivate != nil,
+	out := stateInfo{Version: version, Edition: edition, CanActivate: proActivate != nil, CanSignIn: proSignInStart != nil, AccountURL: accountURL,
 		StartAtLogin: startAtLogin(), LoginSupport: loginSupported(), HasPrivvy: privvyPath() != ""}
 	if proStatus != nil {
 		out.ProActive, out.ProMessage = proStatus()

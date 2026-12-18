@@ -226,7 +226,7 @@ function renderDevices(st) {
 }
 
 function render(st) {
-  const sig = JSON.stringify(st);
+  const sig = JSON.stringify(st) + "|" + signinEmail; // the sign-in step is this page's own state
   if (sig === last) return;
   last = sig;
   $("#edition").textContent = st.proActive ? "Pro" : "Free";
@@ -254,12 +254,23 @@ function render(st) {
   $("#login-row").hidden = !st.loginSupported;
   $("#login").checked = st.startAtLogin;
 
-  $("#license-msg").textContent = st.proMessage || (st.edition === "free"
+  $("#license-msg").textContent = (st.canSignIn && !st.proActive)
+    ? "Pro features are off. Sign in with the email on your plan."
+    : st.proMessage || (st.edition === "free"
     ? "Free: this computer and one phone per app."
     : "No license yet. Pro features are off.");
   $("#get-pro").hidden = st.proActive;
-  $("#activate").hidden = !st.canActivate || st.proActive;
+  const signedOut = !st.proActive;
+  $("#free-signin").hidden = st.canSignIn || st.proActive;
+  $("#account-link").href = st.accountURL;
+  $("#signin").hidden = !st.canSignIn || !signedOut || signinEmail !== "";
+  $("#signin-code").hidden = !st.canSignIn || !signedOut || signinEmail === "";
+  $("#signin-msg").hidden = !st.canSignIn || !signedOut || signinEmail === "";
+  $("#key-box").hidden = !st.canActivate || st.proActive;
+  if (st.proActive) signinEmail = "";
 }
+
+var signinEmail = ""; // set once a code was sent (var: render reads it before this line runs)
 
 async function refresh() {
   if (busy || document.hidden) return;
@@ -290,6 +301,33 @@ $("#activate").addEventListener("submit", (e) => {
   const key = $("#key").value.trim();
   if (!key) return;
   act("/api/activate", { key }).then(() => ($("#key").value = ""));
+});
+$("#signin").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("#email").value.trim();
+  if (!email.includes("@")) return showError("Type the email on your Pro or Company plan.");
+  busy = true;
+  showError("");
+  try {
+    await api("/api/signin/start", { email });
+    signinEmail = email;
+    $("#signin-msg").textContent = `If there's a localplace plan for ${email}, a code is on its way. It works for 15 minutes. `;
+    const again = el("a", { className: "link", href: "#", textContent: "Use another email" });
+    again.addEventListener("click", (ev) => { ev.preventDefault(); signinEmail = ""; refresh(); });
+    $("#signin-msg").append(again);
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    busy = false;
+    refresh();
+  }
+  $("#code").focus();
+});
+$("#signin-code").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const code = $("#code").value.trim();
+  if (!code) return;
+  act("/api/signin/verify", { email: signinEmail, code }).then(() => ($("#code").value = ""));
 });
 $("#login").addEventListener("change", (e) => act("/api/login", { on: e.target.checked }));
 $("#quit").addEventListener("click", async () => {

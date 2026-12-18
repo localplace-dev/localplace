@@ -102,3 +102,7 @@ pre.cmd { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: va
 .kv li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
 .kv li:first-child { border-top: 0; }
 .links-up { display: flex; gap: 6px; flex-wrap: wrap; }
+
+#key-box { margin-top: 10px; }
+#key-box summary { cursor: pointer; font-size: 13px; }
+#signin-msg { margin: 8px 0 0; }

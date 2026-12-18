@@ -59,11 +59,26 @@
       <div><b>License</b><span class="muted" id="license-msg"></span></div>
       <a id="get-pro" class="link" href="https://localplace.dev/pro/" target="_blank" rel="noopener noreferrer">Get Pro</a>
     </div>
-    <form id="activate" class="add" hidden>
-      <label for="key" class="sr">License key</label>
-      <input id="key" placeholder="Paste your license key (PP1…)" autocomplete="off" spellcheck="false">
-      <button type="submit">Activate</button>
+    <p id="free-signin" class="hint muted" hidden>Have Pro or Company? <a id="account-link" class="link" target="_blank" rel="noopener noreferrer">Sign in</a> to download localplace Pro (it's a separate app).</p>
+    <form id="signin" class="add" hidden>
+      <label for="email" class="sr">Email</label>
+      <input id="email" type="email" placeholder="Email on your Pro or Company plan" autocomplete="email" spellcheck="false">
+      <button type="submit">Email me a code</button>
     </form>
+    <form id="signin-code" class="add" hidden>
+      <label for="code" class="sr">Code from the email</label>
+      <input id="code" placeholder="Code from the email (XXXXX-XXXXX)" autocomplete="one-time-code" spellcheck="false">
+      <button type="submit">Sign in</button>
+    </form>
+    <p id="signin-msg" class="hint muted" hidden></p>
+    <details id="key-box" hidden>
+      <summary class="muted">Or paste a license key</summary>
+      <form id="activate" class="add">
+        <label for="key" class="sr">License key</label>
+        <input id="key" placeholder="Paste your license key (PP1…)" autocomplete="off" spellcheck="false">
+        <button type="submit">Activate</button>
+      </form>
+    </details>
   </section>
 
   <p class="foot muted">Only this computer can open this page. <span id="version"></span></p>

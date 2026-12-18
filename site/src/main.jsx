@@ -44,9 +44,9 @@ const WHO = ["Solo developers", "Startups and product teams", "Agencies showing 
 const INSTALL = {
   mac: {
     label: "macOS",
-    files: [["Menu bar app", "localplace-macos.zip"], ["Terminal, Apple Silicon", "localplace-macos-arm64"]],
-    steps: null,
-    note: <>Unzip, drag <b>localplace</b> to Applications and open it: an @ appears in your menu bar. The first time, right-click it and choose <b>Open</b>. In a terminal: <code>localplace 3000</code>.</>,
+    files: [],
+    steps: ["curl -fsSL https://localplace.dev/install.sh | sh"],
+    note: <>Installs the menu bar app and the <code>localplace</code> command: an @ appears in your menu bar. Or download <a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-macos.zip">the zip</a>; macOS then asks you to allow it once in System Settings, Privacy &amp; Security, <b>Open Anyway</b>. Pro: <code>curl -fsSL https://localplace-pro.localplace.workers.dev/install.sh | sh</code> signs you in and installs.</>,
   },
   windows: {
     label: "Windows",
@@ -119,7 +119,9 @@ function Home() {
             <p className="stand">Know it works before you merge.</p>
             <p className="lead">Run every version of your app side by side, try each one on your real phone and in a clean browser, run your checks, and merge the best one. Your AI agent can do the testing for you.</p>
             <div className="cta">
-              {mainFile
+              {os === "mac"
+                ? <a className="btn primary" href="#install">Install for macOS</a>
+                : mainFile
                 ? <a className="btn primary" href={`${DL}/${mainFile}`}>Download for {INSTALL[os].label}</a>
                 : <a className="btn primary" href="#install">Download</a>}
               <a className="btn" href="/privvy/">Get privvy</a>
