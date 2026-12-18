@@ -35,8 +35,9 @@ func TestCompareAndMerge(t *testing.T) {
 		}
 	}
 	// Both lanes change the same line, differently, and run the same test.
-	c.tool("lane_run", map[string]any{"name": "a", "command": "echo '<h1>A</h1>' > index.html && exit 0"})
-	c.tool("lane_run", map[string]any{"name": "b", "command": "echo '<h1>B</h1>' > index.html && exit 1"})
+	runA := writeH1("A") + " && exit 0"
+	c.tool("lane_run", map[string]any{"name": "a", "command": runA})
+	c.tool("lane_run", map[string]any{"name": "b", "command": writeH1("B") + " && exit 1"})
 
 	var live struct{ Dash string }
 	json.Unmarshal(readLive("agent")[0], &live)
@@ -102,7 +103,7 @@ func TestCompareAndMerge(t *testing.T) {
 
 	// Same test, side by side; uncommitted work can't be merged.
 	d := data()
-	if !d["a"].Tests["run echo '<h1>A</h1>' > index.html && exit 0"].OK && d["a"].Pass != 1 {
+	if !d["a"].Tests["run "+runA].OK && d["a"].Pass != 1 {
 		t.Fatalf("lane a's test: %+v", d["a"])
 	}
 	if d["b"].Fail != 1 {
@@ -203,7 +204,7 @@ func TestComparePullRequest(t *testing.T) {
 
 	c := startMCP(t)
 	c.tool("lane_start", map[string]any{"name": "a", "branch": "lane/a", "dir": repo, "command": `"` + self + `"`})
-	c.tool("lane_run", map[string]any{"name": "a", "command": "echo '<h1>A</h1>' > index.html"})
+	c.tool("lane_run", map[string]any{"name": "a", "command": writeH1("A")})
 	c.tool("lane_commit", map[string]any{"name": "a", "message": "A"})
 
 	var live struct{ Dash string }
@@ -233,4 +234,13 @@ func TestComparePullRequest(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(repo, "index.html")); strings.Contains(string(b), "A") {
 		t.Fatal("a pull request must not merge anything locally")
 	}
+}
+
+// writeH1 is a shell line that writes <h1>X</h1> to index.html: cmd.exe
+// reads < and > as redirects even inside quotes, so they're escaped there.
+func writeH1(x string) string {
+	if runtime.GOOS == "windows" {
+		return "echo ^<h1^>" + x + "^</h1^>> index.html"
+	}
+	return "echo '<h1>" + x + "</h1>' > index.html"
 }
