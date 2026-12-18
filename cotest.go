@@ -138,7 +138,7 @@ func (b *lab) serveCotest(w http.ResponseWriter, r *http.Request, l *lane, d *de
 		fmt.Fprint(w, cotestJS)
 	case rest == "/app.css":
 		h.Set("Content-Type", "text/css; charset=utf-8")
-		fmt.Fprint(w, cotestCSS)
+		fmt.Fprint(w, cotestCSS+cotestSpaceCSS)
 	case rest == "/data":
 		b.cotestData(w, l, p, r.Header.Get(relayHeader) == "1")
 	case strings.HasPrefix(rest, "/shot/"):

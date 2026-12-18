@@ -356,7 +356,7 @@ func (w *workspace) serveCompare(rw http.ResponseWriter, r *http.Request, p stri
 		io.WriteString(rw, compareJS)
 	case "/ws/compare.css":
 		rw.Header().Set("Content-Type", "text/css; charset=utf-8")
-		io.WriteString(rw, panelCSS+compareCSS)
+		io.WriteString(rw, panelCSS+compareCSS+panelSpaceCSS)
 	default:
 		http.NotFound(rw, r)
 	}

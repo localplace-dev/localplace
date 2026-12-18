@@ -260,7 +260,7 @@ func (w *workspace) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(rw, panelJS)
 	case p == "/ws/panel.css":
 		rw.Header().Set("Content-Type", "text/css; charset=utf-8")
-		fmt.Fprint(rw, panelCSS)
+		fmt.Fprint(rw, panelCSS+panelSpaceCSS)
 	case strings.HasPrefix(p, "/ws/panel/") && strings.HasSuffix(p, "/act"):
 		w.act(rw, r, strings.TrimSuffix(strings.TrimPrefix(p, "/ws/panel/"), "/act"))
 	case strings.HasPrefix(p, "/ws/panel/") && strings.HasSuffix(p, "/invite.svg"):
