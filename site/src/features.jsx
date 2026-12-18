@@ -75,7 +75,7 @@ function Features() {
       <main>
         <section className="wrap hero-pro">
           <h1 className="rise">Better local development</h1>
-          <p className="lead rise">Everything localplace does to help you know it works before you merge: on your phone, in every version at once, with your own checks, and with your AI agent doing the testing.</p>
+          <p className="lead rise">Everything between your code and the merge, on your own machines: build every version, try it on your phone and in privvy, get opinions, prove it with your checks, and merge the best one. Your AI agent can run the whole loop.</p>
           <nav className="jump" aria-label="On this page">
             {JUMP.map(([h, t]) => <a key={h} href={h} className="who-chip">{t}</a>)}
           </nav>

@@ -15,6 +15,15 @@ function detectOS() {
   return null;
 }
 
+// The loop: everything between your code and the merge, on your machines.
+const LOOP = [
+  { icon: "lanes", title: "Build every version", text: "Each idea in its own lane, side by side.", instead: "one branch at a time", href: "/features/#lanes" },
+  { icon: "phone", title: "Try it for real", text: "On your phone, and in privvy as a first-time visitor.", instead: "a tunnel or preview deploy", href: "/features/#phone" },
+  { icon: "chain", title: "Get opinions", text: "Teammates scan a code, try it and vote.", instead: "a staging server", href: "/features/#lanes" },
+  { icon: "check", title: "Prove it", text: "Your tests, lint and build run on your computer.", instead: "cloud CI minutes", href: "/features/#checks" },
+  { icon: "compare", title: "Merge the best", text: "Compare every lane, then merge or open a PR.", instead: "guessing from a diff", href: "/features/#lanes" },
+];
+
 const USES = [
   { icon: "phone", title: "See it on your real phone",
     text: "Your localhost on your phone in one command. Hot reload keeps working. No deploy, no tunnel.", link: ["/features/#phone", "How it works"] },
@@ -108,7 +117,7 @@ function Home() {
             <p className="eyebrow">Better local development, with or without AI</p>
             <h1>Build better<br /><span className="at"><picture><source srcSet="/logo-dark.svg" media="(prefers-color-scheme: dark)" /><img src="/logo.svg" alt="@" width="120" height="120" /></picture></span> localplace</h1>
             <p className="stand">Know it works before you merge.</p>
-            <p className="lead">Run every version of your app side by side, try each one on your real phone and in a clean browser, and merge the best one. Your AI agent can do the testing for you.</p>
+            <p className="lead">Run every version of your app side by side, try each one on your real phone and in a clean browser, run your checks, and merge the best one. Your AI agent can do the testing for you.</p>
             <div className="cta">
               {mainFile
                 ? <a className="btn primary" href={`${DL}/${mainFile}`}>Download for {INSTALL[os].label}</a>
@@ -118,6 +127,24 @@ function Home() {
             <p className="small muted">Free and open source · Windows, macOS, Linux · <a href="#install">other platforms</a></p>
           </div>
           <Demo />
+        </section>
+
+        <section className="section wrap" id="loop">
+          <Reveal as="h2">One loop, on your machines</Reveal>
+          <Reveal as="p" className="sub">Everything between your code and the merge. Testing, previews and checks run on your computers, not someone else's servers.</Reveal>
+          <ol className="loop">
+            {LOOP.map((s, i) => (
+              <Reveal as="li" key={s.title} delay={i % 3}>
+                <a href={s.href}>
+                  <span className="loop-head"><span className="num">{i + 1}</span><Icon name={s.icon} /></span>
+                  <b>{s.title}</b>
+                  <span className="loop-text">{s.text}</span>
+                  <small>instead of {s.instead}</small>
+                </a>
+              </Reveal>
+            ))}
+          </ol>
+          <Reveal as="p" className="muted small loop-next">Next: <a href="/features/#circuit">Circuit</a>, the same loop from anywhere, through your own computer (in development).</Reveal>
         </section>
 
         <section className="section wrap video-sec" id="video">

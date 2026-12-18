@@ -48,7 +48,7 @@ function Privvy() {
           <h1 className="rise d1">privvy <span className="muted by">by localplace</span></h1>
           <p className="lead rise d1">
             The private browser for testing and everyday browsing. Every window starts clean and keeps nothing, trackers are blocked,
-            and it opens from your terminal or your AI agent. Free and open source, the browser half of the localplace ecosystem.
+            and it opens from your terminal or your AI agent. Free and open source. In the localplace loop, it's where you try every version as a first-time visitor, then compare and merge them in one window.
           </p>
           <div className="rise d2 dl-row">
             <a className="btn primary" href={`${PRIVVY_DL}/privvy-macos.zip`}>Download for Mac</a>
