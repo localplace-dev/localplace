@@ -171,3 +171,21 @@ button.ghost, a.button { border-color: transparent; background: rgba(255, 255, 2
 main { padding-top: 24px; }
 .devices li, .agent + .agent, .record, .record li, .kv li { border-top-color: rgba(255, 255, 255, 0.05); }
 .settings .row + .row { border-top: 0; padding-top: 16px; }
+
+/* ---------- match localplace.dev ---------- */
+.starfield { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; }
+.top, main { position: relative; z-index: 1; }
+.top { padding: 16px 24px; }
+.brand { font-size: 17px; gap: 10px; }
+.brand img { border-radius: 8px; box-shadow: 0 4px 16px -6px rgba(120, 150, 255, 0.55); }
+main { max-width: 760px; padding: 36px 20px 48px; }
+.intro { margin: 0 0 30px; }
+.eyebrow { margin: 0 0 10px; font: 700 11.5px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .16em; text-transform: uppercase; color: #b9cdff; }
+.intro h1 { margin: 0; font-size: clamp(30px, 5vw, 42px); line-height: 1.08; font-weight: 800; letter-spacing: -0.035em;
+  background: linear-gradient(90deg, #ffffff, #c9d8ff 60%, #ffd2b8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+h2 { font-size: 20px; font-weight: 750; letter-spacing: -0.02em; margin-bottom: 14px; }
+.card-head h2 { margin-bottom: 0; }
+.card-head { margin-bottom: 14px; }
+/* Read-only sections sit open on the sky, like the site's feature lists. */
+#savings, #all-devices, .settings { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 8px 4px; margin-bottom: 26px; }
+.foot { position: relative; z-index: 1; }
