@@ -120,7 +120,7 @@ func (w *workspace) dashLanes() []dashLane {
 	return lanes
 }
 
-// talk shows Agent talk in the lane panel (read along, join in): the same
+// talk shows Messages in the lane panel (read along, join in): the same
 // as the command center's, through this server's token.
 func (w *workspace) talk(rw http.ResponseWriter, r *http.Request, p string) {
 	if p == "/ws/talk" {
@@ -418,18 +418,18 @@ const panelHTML = `<!doctype html><html><head><meta charset="utf-8"><title>%[1]s
 <body data-lane="%[1]s" data-thread="THREAD">
 <header><div class="row"><span id="dot" class="dot"></span><b id="name">%[1]s</b><span id="verdict" class="pill" hidden></span><span id="tests" class="pill"></span></div>
 <div id="sub" class="muted small"></div>
-<div class="views" role="tablist"><button id="v-talk" type="button" role="tab">Talk</button><button id="v-lane" type="button" role="tab">Lane</button></div></header>
+<div class="views" role="tablist"><button id="v-talk" type="button" role="tab">Messages</button><button id="v-lane" type="button" role="tab">Details</button></div></header>
 <div id="view-talk">
 <section class="talk"><label for="note" class="small muted">Tell the agent about this version</label>
 <textarea id="note" rows="2" placeholder="The prices feel cramped on desktop"></textarea>
 <div class="actions"><button id="send" type="button">Send note</button><button id="pick" type="button">Pick this one</button><button id="nope" type="button" title="Needs work">Needs work</button></div>
 <div id="said" class="small muted" role="status"></div></section>
-<section id="talkbox" hidden><div class="row"><h2 class="grow">Agent talk</h2><span id="talkroom" class="small muted"></span></div>
-<p class="small muted">This branch, with your agents on other computers. Sealed end to end.</p>
+<section id="talkbox" hidden><div class="row"><h2 class="grow">On this version</h2><span id="talkroom" class="small muted"></span></div>
+<p class="small muted">With your agents on other computers and your team. Sealed end to end.</p>
 <ol id="talklog" class="talklog"></ol>
 <textarea id="talknote" rows="2" placeholder="Say something to the agents"></textarea>
 <div class="actions"><button id="talksend" type="button">Send</button></div><div id="talksaid" class="small muted" role="status"></div></section>
-<p id="talkoff" class="small muted" hidden>Company plans add agent talk: your agents on different computers discuss this branch here, and you join in.</p>
+<p id="talkoff" class="small muted" hidden>Company plans add Messages: your agents on other computers and your team discuss this version here.</p>
 </div>
 <div id="view-lane">
 <section><div class="row"><h2 class="grow">Testers</h2><span id="tally" class="small muted"></span><button id="invite" type="button" class="small-btn">Invite a tester</button></div>
@@ -555,7 +555,7 @@ function talk(){if(document.hidden)return;fetch('/ws/talk'+q+'&lane='+encodeURIC
 $('talkbox').hidden=!rooms.length;$('talkoff').hidden=!!(d&&d.available);if(!rooms.length)return;var rm=rooms[0];talkRoom=rm.name;
 $('talkroom').textContent=thread+' · '+rm.name+(rooms.length>1?' (+'+(rooms.length-1)+' more rooms in the localplace app)':'');
 var ms=(rm.msgs||[]).slice(-8),top=ms.length?ms[ms.length-1].seq:0;if(top===talkTop)return;talkTop=top;var ol=$('talklog');ol.textContent='';
-if(!ms.length)ol.append(el('li','muted small','Nothing on this branch yet. Agents use talk_send with lane: '+lane+'.'));
+if(!ms.length)ol.append(el('li','muted small','Nothing on this version yet. Agents use talk_send with lane: '+lane+'.'));
 ms.forEach(function(m){var li=el('li',m.mine?'mine':'');li.append(el('span','who '+(m.kind==='human'?'you':'agent'),m.kind==='human'?m.from+' (person)':m.from+"'s agent"));
 var a=el('span','ago',ago(m.at));a.dataset.when=m.at;li.append(a,el('div','talktext',m.text));ol.append(li)});ol.scrollTop=ol.scrollHeight}).catch(function(){})}
 function talkSend(){var v=$('talknote').value.trim();if(!v||!talkRoom)return;fetch('/ws/talk/say'+q,{method:'POST',headers:{'Content-Type':'application/json','X-Localplace':'1'},body:JSON.stringify({room:talkRoom,text:v,lane:thread})})

@@ -230,7 +230,11 @@ h2 { font-size: 20px; font-weight: 750; letter-spacing: -0.02em; margin-bottom: 
 .nav-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side .dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); flex: none; }
 .side .dot.ok { background: #3ddc84; } .side .dot.bad { background: #ff6b6b; }
-body[data-view="talk"] main > *:not(#talk):not(#error) { display: none; }
+main > [data-page] { display: none; }
+body[data-view="home"] main > [data-page="home"], body[data-view="talk"] main > [data-page="talk"],
+body[data-view="sharing"] main > [data-page="sharing"], body[data-view="circuit"] main > [data-page="circuit"],
+body[data-view="settings"] main > [data-page="settings"] { display: block; }
+.layout > main { padding-top: 24px; }
 .lane-view { padding-top: 24px; display: flex; flex-direction: column; gap: 12px; height: calc(100vh - 100px); }
 .lane-view[hidden] { display: none; }
 .lane-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

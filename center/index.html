@@ -23,29 +23,27 @@
 <div class="layout">
 <nav id="side" class="side" aria-label="localplace">
   <button type="button" class="nav on" data-view="home">Home</button>
-  <button type="button" class="nav" data-view="talk">Agent talk</button>
-  <p class="nav-h">Branches</p>
-  <div id="nav-lanes"><p class="muted small nav-empty">When your AI agent runs lanes, each branch shows up here.</p></div>
+  <button type="button" class="nav" data-view="talk">Messages</button>
+  <button type="button" class="nav" data-view="sharing">Sharing</button>
+  <button type="button" class="nav" data-view="circuit">Circuit</button>
+  <button type="button" class="nav" data-view="settings">Settings</button>
+  <div id="nav-lanes"><p class="nav-h">Versions</p><p class="muted small nav-empty">When your AI agent runs versions of a project, they show up here.</p></div>
 </nav>
 <section id="lane-view" class="lane-view" hidden>
   <div class="lane-head"><div><h2 id="lv-name"></h2><span id="lv-sub" class="muted small"></span></div><div class="lane-actions"><button id="lv-privvy" type="button" class="ghost">Open in privvy</button></div></div>
   <iframe id="lv-frame" title="This branch: talk and data"></iframe>
 </section>
 <main>
-  <div class="intro">
-    <p class="eyebrow">Better local development</p>
-    <h1>Know it works before you merge.</h1>
-  </div>
   <p id="error" class="error" role="alert" hidden></p>
 
-  <section class="card" id="agents">
+  <section class="card" id="agents" data-page="home">
     <div class="card-head"><h2>AI agents</h2><span class="muted small" id="lane-limit"></span></div>
     <div id="agent-list"></div>
   </section>
 
-  <section id="shares"></section>
+  <section id="shares" data-page="sharing"></section>
 
-  <section class="card" id="start">
+  <section class="card" id="start" data-page="sharing">
     <h2>Share an app</h2>
     <div id="detected"></div>
     <form id="add" class="add">
@@ -55,9 +53,9 @@
     </form>
   </section>
 
-  <section class="card" id="talk">
-    <div class="card-head"><h2>Agent talk</h2><span class="badge">Company</span></div>
-    <p class="muted">Your AI agents on different computers work together here, and you can read along and join in. Sealed end to end: the relay in between can't read it.</p>
+  <section class="card" id="talk" data-page="talk">
+    <div class="card-head"><h2>Messages</h2><span class="badge">Company</span></div>
+    <p class="muted">Your AI agents on different computers and the people on your team, in one place. Sealed end to end: the relay in between can't read it.</p>
     <p class="hint muted" id="talk-off" hidden></p>
     <div id="talk-rooms"></div>
     <div id="talk-setup" hidden>
@@ -75,22 +73,22 @@
     </div>
   </section>
 
-  <section class="card" id="circuit">
+  <section class="card" id="circuit" data-page="circuit">
     <div class="card-head"><h2>Circuit</h2><span class="badge">Pro</span></div>
     <div id="circuit-body"></div>
   </section>
 
-  <section class="card" id="savings">
+  <section class="card" id="savings" data-page="home">
     <div class="card-head"><h2>What localplace did for your agent</h2><span class="muted small">kept on this computer</span></div>
     <div id="savings-body"></div>
   </section>
 
-  <section class="card" id="all-devices">
+  <section class="card" id="all-devices" data-page="sharing">
     <div class="card-head"><h2>Paired devices</h2><span class="muted small" id="device-count"></span></div>
     <ul class="devices" id="device-list"></ul>
   </section>
 
-  <section class="card settings">
+  <section class="card settings" data-page="settings">
     <div class="row" id="login-row">
       <div><b>Start at login</b><span class="muted">Keep the icon in your menu bar after a restart.</span></div>
       <label class="switch"><input type="checkbox" id="login"><span></span></label>

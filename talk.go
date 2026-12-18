@@ -1,6 +1,6 @@
 package main
 
-// Agent talk (Company): your AI agents on different computers talk to each
+// Messages (Company): your AI agents on different computers, and you, talk to each
 // other, and you can read along and join in. A room is a secret code made on
 // one machine and typed on the other; messages are sealed with a key from that
 // code before they leave the machine, so the relay in between can't read them.
@@ -50,7 +50,7 @@ var (
 	talkReady func() error
 )
 
-const talkNeedsCompany = "Agent talk is part of localplace Company plans: your agents on different computers talk to each other, sealed end to end. " +
+const talkNeedsCompany = "Messages between your computers are part of localplace Company plans: your AI agents and your team talk to each other, sealed end to end. " +
 	"Sign in with a Company account in the localplace app (or run: localplace login). https://localplace.dev/pro/"
 
 const talkMaxText = 32 * 1024
@@ -163,7 +163,7 @@ func (s *mcpServer) toolTalkRooms(json.RawMessage) (string, error) {
 	}
 	rooms := talkList()
 	if len(rooms) == 0 {
-		return "No talk rooms yet. To talk with the agent on another computer, the user runs `localplace talk new <name>` here and types the code it prints on the other computer: `localplace talk join <code>`. (Or Agent talk in the localplace app.)", nil
+		return "No talk rooms yet. To talk with the agent on another computer, the user runs `localplace talk new <name>` here and types the code it prints on the other computer: `localplace talk join <code>`. (Or Messages in the localplace app.)", nil
 	}
 	var b strings.Builder
 	for _, r := range rooms {
@@ -227,11 +227,12 @@ func (s *mcpServer) toolTalkRead(raw json.RawMessage) (string, error) {
 		}
 		return "Nothing new in " + r.Name + ".", nil
 	}
-	return fmt.Sprintf("New in talk room %s (%s)\n\n%s", r.Name, talkCaution, talkFormat(r, msgs)), nil
+	return fmt.Sprintf("New in Messages room %s (%s)\n\n%s", r.Name, talkCaution, talkFormat(r, msgs)), nil
 }
 
 func init() {
 	subcommands["talk"] = cmdTalk
+	subcommands["messages"] = cmdTalk // the name people see
 }
 
 func cmdTalk(args []string) {
@@ -292,7 +293,7 @@ func cmdTalk(args []string) {
 			fatal("%v", err)
 		}
 		fmt.Printf("Joined talk room %q. This computer signs as %q.\n", r.Name, r.Me)
-		fmt.Println("Your AI agent can use it now (talk_send, talk_read). Read along in the localplace app, under Agent talk.")
+		fmt.Println("Your AI agent can use it now (talk_send, talk_read). Read along and join in under Messages in the localplace app or privvy.")
 	case "say":
 		if len(args) < 2 {
 			fatal("usage: localplace talk say <room> <message>")
@@ -349,7 +350,7 @@ func talkDefaultName() string {
 	return h
 }
 
-// talkAPI is Agent talk in the command center: read along, join in, and
+// talkAPI is Messages in the command center: read along, join in, and
 // make or join rooms. Everything goes through the same hooks as the agent's.
 func talkAPI(w http.ResponseWriter, r *http.Request, name, room, text, code, lane string) {
 	type msg struct {
@@ -495,7 +496,7 @@ func (w *talkWatch) check() {
 		w.mu.Lock()
 		w.seen[r.ID] = top
 		if n > 0 {
-			w.notes = append(w.notes, fmt.Sprintf("%d new in talk room %s from %s. Call talk_read to see them.", n, r.Name, strings.Join(who, ", ")))
+			w.notes = append(w.notes, fmt.Sprintf("%d new in Messages room %s from %s. Call talk_read to see them.", n, r.Name, strings.Join(who, ", ")))
 		}
 		w.mu.Unlock()
 	}

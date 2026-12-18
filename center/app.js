@@ -372,19 +372,28 @@ function laneKey(a, l) { return a.dir + "|" + l.name; }
 function renderNav(st) {
   const box = $("#nav-lanes");
   const lanes = [];
-  for (const a of st.agents || []) for (const l of a.lanes || []) lanes.push({ key: laneKey(a, l), ...l });
-  if (!lanes.length) {
-    box.replaceChildren(el("p", { className: "muted small nav-empty", textContent: "When your AI agent runs lanes, each branch shows up here." }));
-  } else {
-    box.replaceChildren(...lanes.map((l) => {
+  const parts = [];
+  // Each project (the folder an agent works in), then its versions.
+  for (const a of st.agents || []) {
+    if (!(a.lanes || []).length) continue;
+    const project = (a.dir || "").split(/[\\/]/).filter(Boolean).pop() || "Project";
+    parts.push(el("p", { className: "nav-h", textContent: project, title: a.dir }));
+    for (const l0 of a.lanes) {
+      const l = { key: laneKey(a, l0), project, ...l0 };
+      lanes.push(l);
       const dot = el("span", { className: "dot " + (l.fail ? "bad" : l.pass ? "ok" : "") });
       const b = el("button", { type: "button", className: "nav lane" + (view === "lane" && viewLane && viewLane.key === l.key ? " on" : "") },
-        dot, el("span", { className: "nav-name", textContent: l.branch || l.name }));
-      b.title = `${l.name} · localhost:${l.port}`;
+        dot, el("span", { className: "nav-name", textContent: (l.branch || l.name).replace(/^lane\//, "") }));
+      b.title = `${l.branch || l.name} · localhost:${l.port}`;
       b.onclick = () => openLane(l);
-      return b;
-    }));
+      parts.push(b);
+    }
   }
+  if (!parts.length) {
+    parts.push(el("p", { className: "nav-h", textContent: "Versions" }),
+      el("p", { className: "muted small nav-empty", textContent: "When your AI agent runs versions of a project, they show up here." }));
+  }
+  box.replaceChildren(...parts);
   if (view === "lane" && viewLane) {
     const now = lanes.find((l) => l.key === viewLane.key);
     if (!now) setView("home"); else viewLane = now;
@@ -393,8 +402,8 @@ function renderNav(st) {
 
 function openLane(l) {
   viewLane = l;
-  $("#lv-name").textContent = l.branch || l.name;
-  $("#lv-sub").textContent = `lane ${l.name} · localhost:${l.port}`;
+  $("#lv-name").textContent = (l.branch || l.name).replace(/^lane\//, "");
+  $("#lv-sub").textContent = `${l.project} · ${l.branch || l.name} · localhost:${l.port}`;
   if ($("#lv-frame").src !== l.panel) $("#lv-frame").src = l.panel;
   setView("lane");
   last = ""; refresh();
@@ -410,6 +419,7 @@ function setView(v) {
   window.scrollTo(0, 0);
 }
 
+document.body.dataset.view = "home";
 document.querySelectorAll("#side .nav[data-view]").forEach((b) => (b.onclick = () => { setView(b.dataset.view); last = ""; refresh(); }));
 $("#lv-privvy").addEventListener("click", () => {
   if (viewLane) act("/api/lane-privvy", { port: viewLane.port });
