@@ -28,8 +28,8 @@ const USES = [
     text: "Claude Code, Cursor and other agents run every version, click through it and show you what broke." },
   { icon: "chain", title: "Get your team's opinion",
     text: "Teammates scan a code, try it on their phones and vote. No staging server." },
-  { icon: "lock", title: "Keep it on your machines",
-    text: "Your code and your app never go through our servers. Free and open source." },
+  { icon: "refresh", title: "Run CI on your own computer",
+    text: "localplace checks runs your tests, lint and build on your machine before you merge, and shows the pass on the pull request. No CI minutes, no queue." },
 ];
 
 const WHO = ["Solo developers", "Startups and product teams", "Agencies showing clients", "QA and testers", "Anyone building with AI"];
@@ -38,7 +38,7 @@ const AGENT = [
   { icon: "lanes", title: "Every version side by side", text: "Each branch in its own checkout, port and data." },
   { icon: "check", title: "Uses the app like a person", text: "act clicks, types and checks out in a clean privvy window." },
   { icon: "eye", title: "Sees what it built", text: "look and look_diff: screenshots at every size, errors, changed pixels." },
-  { icon: "refresh", title: "Knows when it breaks", text: "Tests re-run on every edit; CI is read for each branch." },
+  { icon: "refresh", title: "Knows when it breaks", text: "Tests re-run on every edit, and your checks run before it says it's done." },
   { icon: "key", title: "Uses secrets without seeing them", text: "Your .env goes into each lane; the agent sees [secret:NAME]." },
   { icon: "file", title: "Hands you the results", text: "A test record per lane. You compare and merge in privvy." },
 ];
@@ -85,6 +85,8 @@ const INSTALL = {
 };
 
 const FAQ = [
+  ["Can it replace my cloud CI?",
+    "For a lot of teams, yes. List your checks in .localplace/checks and they run on your computer. When you open a pull request, the result shows on GitHub as localplace/checks, and you can require it before merging. It's reported by the author's computer, so trust it the way you trust their commits, and keep cloud CI for anything that must run on a neutral machine."],
   ["The phone can't load the page",
     "Make sure the phone is on the same Wi-Fi, not mobile data. On Windows, set the network to Private and allow localplace through the firewall. Some public and office networks block devices from seeing each other: use your phone's hotspot instead."],
   ["Is the connection encrypted?",
