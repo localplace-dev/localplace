@@ -523,3 +523,90 @@ h3 { font-weight: 650; }
 
 /* Let sections breathe into each other */
 .section { padding-top: 88px; padding-bottom: 40px; }
+
+/* =====================================================================
+   Classic: the plain desktop look (gray chrome, white fields, square
+   beveled buttons, no glow), for anyone who misses it. Off by default;
+   the header switch turns it on and it's remembered (theme.js).
+   ===================================================================== */
+html[data-theme="classic"] {
+  color-scheme: light;
+  --bg: #f0f0f0;
+  --bg-soft: #f0f0f0;
+  --fg: #000000;
+  --muted: #3c3c3c;
+  --line: #adadad;
+  --card: #ffffff;
+  --code-bg: #ffffff;
+  --accent: #0066cc;
+  --accent-fg: #000000;
+  --accent-soft: #cce4f7;
+  --ok: #107c10;
+  --radius: 0px;
+  --shadow: none;
+  background: #f0f0f0;
+}
+html[data-theme="classic"] body { background: #f0f0f0; font-family: "Segoe UI", Tahoma, "Helvetica Neue", Arial, sans-serif; }
+html[data-theme="classic"] .starfield { display: none; }
+html[data-theme="classic"] h1, html[data-theme="classic"] h2, html[data-theme="classic"] h3 { letter-spacing: 0; color: #000; }
+html[data-theme="classic"] h1 { font-weight: 600; }
+html[data-theme="classic"] h2 { font-weight: 600; font-size: clamp(22px, 2.6vw, 28px); }
+html[data-theme="classic"] .stand { background: none; -webkit-text-fill-color: currentColor; color: #000; }
+html[data-theme="classic"] .lead, html[data-theme="classic"] .sub { color: #3c3c3c; }
+html[data-theme="classic"] a { color: #0066cc; }
+html[data-theme="classic"] .name img { box-shadow: none; border-radius: 0; }
+
+/* Header: a white menu bar with a hairline under it */
+html[data-theme="classic"] .top { background: #ffffff; border-bottom: 1px solid #dfdfdf; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-theme="classic"] .top nav a { color: #000; }
+html[data-theme="classic"] .top nav a:hover, html[data-theme="classic"] .top nav a[aria-current="page"] { color: #000; text-decoration: underline; }
+html[data-theme="classic"] .top nav .gh { border-radius: 0; background: #e1e1e1; border: 1px solid #adadad; color: #000; }
+
+/* Panels: white boxes with a gray border, square corners, no glass */
+html[data-theme="classic"] :is(.feature, .step, .loop a, .plan, .pro-cta, .note-box, .also, .dev-note, .eco-card, .wires, .file, .cmd,
+  .term, .faq, .install .tab-panel, .node, .tabs, .toggle, .video-frame, .phone) {
+  background: #ffffff; border: 1px solid #adadad; border-radius: 0; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme="classic"] :is(.feature, .step) { padding: 14px; }
+html[data-theme="classic"] .feature:hover, html[data-theme="classic"] .loop a:hover, html[data-theme="classic"] .file:hover { background: #e5f1fb; border-color: #0078d7; transform: none; }
+html[data-theme="classic"] .feature .icon, html[data-theme="classic"] .step-head { color: #0066cc; }
+html[data-theme="classic"] .grid { gap: 10px; }
+html[data-theme="classic"] .band { background: #f0f0f0; }
+html[data-theme="classic"] .faq { padding: 0 14px; }
+html[data-theme="classic"] .faq details { border-bottom: 1px solid #dfdfdf; }
+html[data-theme="classic"] .term-bar { background: #f0f0f0; border-bottom: 1px solid #dfdfdf; }
+html[data-theme="classic"] .phone-screen, html[data-theme="classic"] .ph-paired { background: #f0f0f0; border-radius: 0; }
+html[data-theme="classic"] .phone { border-radius: 14px; border-width: 6px; border-color: #3c3c3c; }
+html[data-theme="classic"] .plan.featured { border: 2px solid #0078d7; box-shadow: none; }
+html[data-theme="classic"] .compare th { background: #f0f0f0; }
+html[data-theme="classic"] .compare th, html[data-theme="classic"] .compare td { border-bottom: 1px solid #dfdfdf; }
+
+/* Buttons: gray, square, a blue edge on hover; the main one has a blue border */
+html[data-theme="classic"] .btn, html[data-theme="classic"] .copy, html[data-theme="classic"] button.theme-switch {
+  height: 32px; padding: 0 16px; border-radius: 0; font-weight: 400; font-size: 14px; color: #000;
+  background: #e1e1e1; border: 1px solid #adadad; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme="classic"] .copy { height: 26px; padding: 0 10px; font-size: 12.5px; }
+html[data-theme="classic"] .btn:hover, html[data-theme="classic"] .copy:hover, html[data-theme="classic"] button.theme-switch:hover { background: #e5f1fb; border-color: #0078d7; text-decoration: none; }
+html[data-theme="classic"] .btn:active, html[data-theme="classic"] .copy:active { background: #cce4f7; border-color: #005499; transform: none; }
+html[data-theme="classic"] .btn.primary { background: #e1e1e1; color: #000; border: 2px solid #0078d7; box-shadow: none; }
+html[data-theme="classic"] .btn.primary:hover { background: #e5f1fb; }
+html[data-theme="classic"] .tabs { padding: 2px; }
+html[data-theme="classic"] .tabs button { border-radius: 0; color: #000; }
+html[data-theme="classic"] .tabs button.on, html[data-theme="classic"] .toggle button.on { background: #ffffff; box-shadow: inset 0 0 0 1px #adadad; }
+
+/* Labels and tags: plain */
+html[data-theme="classic"] .eyebrow { color: #3c3c3c; letter-spacing: .08em; }
+html[data-theme="classic"] .pro-tag, html[data-theme="classic"] .num, html[data-theme="classic"] .badge { background: #e1e1e1; color: #000; border: 1px solid #adadad; border-radius: 0; }
+html[data-theme="classic"] .who-chip, html[data-theme="classic"] .jump a.who-chip { color: #0066cc; }
+html[data-theme="classic"] .who-chip + .who-chip::before { color: #adadad; }
+html[data-theme="classic"] code, html[data-theme="classic"] pre { font-family: Consolas, "Courier New", monospace; }
+html[data-theme="classic"] :focus-visible { outline: 1px dotted #000; outline-offset: 2px; border-radius: 0; }
+
+/* The switch itself, in the header */
+button.theme-switch { font: inherit; font-size: 14px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; }
+button.theme-switch:hover { color: var(--fg); }
+html[data-theme="classic"] .at img { filter: brightness(0); } /* the hero @ is drawn for the dark sky */
+html[data-theme="classic"] .name { color: #000; }
+html[data-theme="classic"] .foot button.theme-switch { height: 26px; padding: 0 10px; font-size: 13px; }

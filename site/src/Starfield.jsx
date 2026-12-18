@@ -101,6 +101,7 @@ export default function Starfield() {
     function frame(now) {
       raf = requestAnimationFrame(frame);
       if (now - last < 33) return; // ~30 fps is plenty for a background
+      if (document.documentElement.dataset.theme === "classic") return; // hidden in the classic look
       last = now;
       if (!shooting && now > nextShot) {
         launch(now);

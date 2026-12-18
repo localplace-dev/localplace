@@ -65,6 +65,24 @@ export function Cmd({ children, copy = true }) {
   );
 }
 
+// The site's look: the space theme, or "classic" (plain desktop gray). The
+// choice is kept in this browser only; theme.js applies it before drawing.
+function ThemeSwitch() {
+  const [classic, setClassic] = useState(() => document.documentElement.dataset.theme === "classic");
+  const flip = () => {
+    const next = !classic;
+    const el = document.documentElement;
+    if (next) { el.dataset.theme = "classic"; el.style.colorScheme = "light"; } else { delete el.dataset.theme; el.style.colorScheme = ""; }
+    try { localStorage.setItem("lp-theme", next ? "classic" : "space"); } catch (e) { /* storage off */ }
+    setClassic(next);
+  };
+  return (
+    <button type="button" className="theme-switch" onClick={flip} title={classic ? "Back to the space look" : "The plain desktop look"} aria-pressed={classic}>
+      {classic ? "Space" : "Classic"}
+    </button>
+  );
+}
+
 export function Header({ page }) {
   // The page is drawn after load, so the browser's own jump to #section misses it.
   useEffect(() => {
@@ -83,6 +101,7 @@ export function Header({ page }) {
           <a href="/#install" className="hide-sm">Install</a>
           <a href="/pro/" aria-current={page === "pro" ? "page" : undefined}>Pro</a>
           <a href="/privvy/" aria-current={page === "privvy" ? "page" : undefined}>privvy</a>
+          <span className="hide-sm"><ThemeSwitch /></span>
           <a href={REPO} className="gh">
             <GitHubIcon /> <span>GitHub</span>
           </a>
@@ -104,6 +123,7 @@ export function Footer() {
           <a href="/pro/">Pro</a>
           <a href="/privvy/">privvy</a>
           <a href={`${REPO}/blob/main/SECURITY.md`}>Security</a>
+          <ThemeSwitch />
         </span>
       </div>
     </footer>
