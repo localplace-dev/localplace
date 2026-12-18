@@ -19,7 +19,7 @@ function detectOS() {
 const LOOP = [
   { icon: "lanes", title: "Build every version", text: "Each idea in its own lane, side by side.", instead: "one branch at a time", href: "/features/#lanes" },
   { icon: "phone", title: "Try it for real", text: "On your phone, and in privvy as a first-time visitor.", instead: "a tunnel or preview deploy", href: "/features/#phone" },
-  { icon: "chain", title: "Get opinions", text: "Teammates scan a code, try it and vote.", instead: "a staging server", href: "/features/#lanes" },
+  { icon: "chain", title: "Get opinions", text: "Teammates scan a code, try it and vote.", instead: "a staging server", href: "/pro/", pro: true },
   { icon: "check", title: "Prove it", text: "Your tests, lint and build run on your computer.", instead: "cloud CI minutes", href: "/features/#checks" },
   { icon: "compare", title: "Merge the best", text: "Compare every lane, then merge or open a PR.", instead: "guessing from a diff", href: "/features/#lanes" },
 ];
@@ -33,8 +33,8 @@ const USES = [
     text: "privvy opens your app with no cookies or logins, so sign-ups, empty carts and onboarding get tested for real.", link: ["/privvy/", "Get privvy"] },
   { icon: "check", title: "Let your AI agent do the clicking",
     text: "Claude Code, Cursor and other agents run every version, click through it and show you what broke.", link: ["/features/#agents", "For AI agents"] },
-  { icon: "chain", title: "Get your team's opinion",
-    text: "Teammates scan a code, try it on their phones and vote. No staging server." },
+  { icon: "chain", title: "Get your team's opinion", pro: true,
+    text: "Teammates scan a code, try it on their phones and vote. No staging server.", link: ["/pro/", "With Pro"] },
   { icon: "refresh", title: "Run CI on your own computer",
     text: "localplace checks runs your tests, lint and build on your machine before you merge, and shows the pass on the pull request. No CI minutes, no queue.", link: ["/features/#checks", "Local CI"] },
 ];
@@ -137,7 +137,7 @@ function Home() {
               <Reveal as="li" key={s.title} delay={i % 3}>
                 <a href={s.href}>
                   <span className="loop-head"><span className="num">{i + 1}</span><Icon name={s.icon} /></span>
-                  <b>{s.title}</b>
+                  <b>{s.title}{s.pro && <span className="pro-tag">Pro</span>}</b>
                   <span className="loop-text">{s.text}</span>
                   <small>instead of {s.instead}</small>
                 </a>
@@ -160,7 +160,7 @@ function Home() {
             {USES.map((f, i) => (
               <Reveal key={f.title} delay={i % 3} className="feature">
                 <Icon name={f.icon} />
-                <div><h3>{f.title}</h3><p>{f.text}{f.link && <> <a href={f.link[0]}>{f.link[1]} →</a></>}</p></div>
+                <div><h3>{f.title}{f.pro && <span className="pro-tag">Pro</span>}</h3><p>{f.text}{f.link && <> <a href={f.link[0]}>{f.link[1]} →</a></>}</p></div>
               </Reveal>
             ))}
           </div>

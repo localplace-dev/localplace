@@ -14,7 +14,7 @@ const LANES = [
   { icon: "phone", title: "Every lane on your phone", text: "Each one gets its own phone link. Try them in your hand, not just in a desktop window." },
   { icon: "eye", title: "All lanes, side by side", text: "privvy's All lanes tab compares tests, checks, notes, votes and the last screenshot for every lane." },
   { icon: "check", title: "Merge the best one", text: "Merge into your branch or open a pull request in one click. Conflicts show before you click." },
-  { icon: "chain", title: "Let people try it", text: "Teammates scan a lane's code and leave notes and votes. Pro: as many people as you like." },
+  { icon: "chain", title: "Let people try it", pro: true, text: "Teammates scan a lane's code, try it on their phones and leave notes and votes. Company: from anywhere." },
   { icon: "key", title: "Its own data", text: "Copy your .env and a dev database into each lane, so one version's test data never touches another's." },
 ];
 
@@ -110,7 +110,7 @@ function Features() {
               {LANES.map((f, i) => (
                 <Reveal key={f.title} delay={i % 3} className="feature">
                   <Icon name={f.icon} />
-                  <div><h3>{f.title}</h3><p>{f.text}</p></div>
+                  <div><h3>{f.title}{f.pro && <span className="pro-tag">Pro</span>}</h3><p>{f.text}</p></div>
                 </Reveal>
               ))}
             </div>
@@ -124,7 +124,7 @@ function Features() {
             {CHECKS.map((f, i) => (
               <Reveal key={f.title} delay={i % 3} className="feature">
                 <Icon name={f.icon} />
-                <div><h3>{f.title}</h3><p>{f.text}</p></div>
+                <div><h3>{f.title}{f.pro && <span className="pro-tag">Pro</span>}</h3><p>{f.text}</p></div>
               </Reveal>
             ))}
           </div>
@@ -142,7 +142,7 @@ function Features() {
               {AGENT.map((f, i) => (
                 <Reveal key={f.title} delay={i % 3} className="feature">
                   <Icon name={f.icon} />
-                  <div><h3>{f.title}</h3><p>{f.text}</p></div>
+                  <div><h3>{f.title}{f.pro && <span className="pro-tag">Pro</span>}</h3><p>{f.text}</p></div>
                 </Reveal>
               ))}
             </div>
@@ -172,7 +172,7 @@ function Features() {
               {SECURITY.map((f, i) => (
                 <Reveal key={f.title} delay={i % 3} className="feature">
                   <Icon name={f.icon} />
-                  <div><h3>{f.title}</h3><p>{f.text}</p></div>
+                  <div><h3>{f.title}{f.pro && <span className="pro-tag">Pro</span>}</h3><p>{f.text}</p></div>
                 </Reveal>
               ))}
             </div>
