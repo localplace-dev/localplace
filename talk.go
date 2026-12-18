@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -208,6 +209,7 @@ func (s *mcpServer) toolTalkRead(raw json.RawMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	s.talk.take() // read now: no need to say there's something new
 	if len(msgs) == 0 {
 		if a.Wait > 0 {
 			return fmt.Sprintf("Nothing new in %s after %d seconds. Wait again, or carry on and read later.", r.Name, a.Wait), nil
@@ -417,4 +419,76 @@ func talkAPI(w http.ResponseWriter, r *http.Request, name, room, text, code stri
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// talkWatch notices new messages in the agent's rooms while it works, so the
+// next tool reply can say so: MCP gives a server no way to speak first, and
+// an agent that never calls talk_read would otherwise never hear the other side.
+type talkWatch struct {
+	mu    sync.Mutex
+	notes []string
+	seen  map[string]int64 // room id -> newest message already noted
+}
+
+func startTalkWatch() *talkWatch {
+	w := &talkWatch{seen: map[string]int64{}}
+	if talkList == nil || talkRead == nil {
+		return w
+	}
+	go func() {
+		for {
+			w.check()
+			time.Sleep(10 * time.Second)
+		}
+	}()
+	return w
+}
+
+func (w *talkWatch) check() {
+	if talkReady != nil && talkReady() != nil {
+		return
+	}
+	for _, r := range talkList() {
+		w.mu.Lock()
+		after := max(w.seen[r.ID], talkCursor(r))
+		w.mu.Unlock()
+		msgs, err := talkRead(r, after, 0, 0)
+		if err != nil {
+			continue
+		}
+		n, from, top := 0, map[string]bool{}, after
+		var who []string
+		for _, m := range msgs {
+			top = max(top, m.Seq)
+			if m.Kind == "agent" && m.From == r.Me {
+				continue
+			}
+			n++
+			name := m.From + "'s agent"
+			if m.Kind == "human" {
+				name = m.From + " (a person)"
+			}
+			if !from[name] {
+				from[name] = true
+				who = append(who, name)
+			}
+		}
+		w.mu.Lock()
+		w.seen[r.ID] = top
+		if n > 0 {
+			w.notes = append(w.notes, fmt.Sprintf("%d new in talk room %s from %s. Call talk_read to see them.", n, r.Name, strings.Join(who, ", ")))
+		}
+		w.mu.Unlock()
+	}
+}
+
+func (w *talkWatch) take() []string {
+	if w == nil {
+		return nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := w.notes
+	w.notes = nil
+	return n
 }

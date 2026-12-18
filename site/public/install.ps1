@@ -28,10 +28,26 @@ function Get-File($url, $out) {
 
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 
-# An older localplace that's running holds its file open: quit it first.
-Get-Process -Name localplace -ErrorAction SilentlyContinue |
-  Where-Object { $_.Path -eq $exe } | Stop-Process -Force -ErrorAction SilentlyContinue
-Start-Sleep -Milliseconds 500
+# A running localplace app is the old version: stop it (only the app, whose
+# PID is in command-center.json; an AI agent's `localplace mcp` keeps running
+# until its session restarts). Windows won't overwrite a running .exe but
+# lets it be renamed, so the old file moves aside first.
+$info = Join-Path $env:APPDATA 'localplace\command-center.json'
+$wasRunning = $false
+if (Test-Path $info) {
+  try {
+    $ccPid = (Get-Content $info -Raw | ConvertFrom-Json).pid
+    $p = Get-Process -Id $ccPid -ErrorAction SilentlyContinue
+    if ($p -and $p.ProcessName -eq 'localplace') { Stop-Process -Id $ccPid -Force; $wasRunning = $true; Start-Sleep -Milliseconds 500 }
+  } catch {}
+}
+foreach ($name in 'localplace.exe', 'privvy.exe') {
+  $f = Join-Path $dir $name
+  if (Test-Path $f) {
+    Remove-Item "$f.old" -Force -ErrorAction SilentlyContinue
+    try { Rename-Item $f "$name.old" -Force -ErrorAction Stop } catch {}
+  }
+}
 
 Write-Host "Downloading localplace ($arch)..."
 Get-File $app $exe
@@ -62,6 +78,9 @@ foreach ($lnk in $places) {
 }
 
 Start-Process -FilePath $exe -ArgumentList 'app' -WorkingDirectory $dir
+if (Get-CimInstance Win32_Process -Filter "Name='localplace.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match ' mcp' }) {
+  Write-Host "AI agents using localplace right now: restart their sessions to get the new version's tools."
+}
 
 Write-Host ""
 Write-Host "Installed localplace (with privvy) to $dir"

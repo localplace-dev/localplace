@@ -43,10 +43,23 @@ case ":$PATH:" in
   *) say "Add this to your shell profile so 'localplace' works everywhere:"
      say "  export PATH=\"$(dirname "$link"):\$PATH\"" ;;
 esac
-if pgrep -x localplace >/dev/null 2>&1; then
+# A running localplace app is the old version: restart it on the new one.
+# Only the app (its PID is in command-center.json), never an AI agent's
+# `localplace mcp`: those pick up the new version when their session restarts.
+info="$HOME/Library/Application Support/localplace/command-center.json"
+pid=$(sed -n 's/.*"pid":\([0-9]*\).*/\1/p' "$info" 2>/dev/null || true)
+if [ -n "$pid" ] && ps -p "$pid" -o comm= 2>/dev/null | grep -q localplace; then
+  kill "$pid" 2>/dev/null || true
+  i=0; while ps -p "$pid" >/dev/null 2>&1 && [ $i -lt 20 ]; do sleep 0.25; i=$((i+1)); done
+  open -a "$dest/localplace.app" --args app
   say ""
-  say "localplace is running: quit it from the @ in your menu bar and open it again to use the new version."
+  say "Restarted localplace on the new version. Apps you were sharing need sharing again."
+else
+  open -a "$dest/localplace.app" --args app 2>/dev/null || true
+fi
+if pgrep -f "localplace mcp" >/dev/null 2>&1; then
+  say "AI agents using localplace right now: restart their sessions to get the new version's tools."
 fi
 say ""
-say "Open it:  open -a localplace    (or: localplace 3000)"
+say "Open it any time:  open -a localplace    (or: localplace 3000)"
 say "Have Pro or Company? Click the @ in your menu bar and sign in, or run: localplace login"
