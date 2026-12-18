@@ -203,3 +203,16 @@ h2 { font-size: 20px; font-weight: 750; letter-spacing: -0.02em; margin-bottom: 
 .dialog-foot { margin: 16px 0 0 !important; text-align: right; }
 @media (max-width: 560px) { .acct-who { display: none; } }
 .acct-dialog .error { margin: 12px 0 0; }
+
+/* Agent talk */
+.talk-room { margin-top: 14px; }
+.talk-room h3 { margin: 0; font-size: 15px; }
+.talk-log { list-style: none; margin: 8px 0 0; padding: 0 4px 0 0; max-height: 380px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.talk-msg { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.045); max-width: 88%; }
+.talk-msg.mine { align-self: flex-end; background: rgba(120, 150, 255, 0.14); }
+.talk-msg.human .talk-who b { color: #ffd9a8; }
+.talk-who { font-size: 12px; color: var(--muted, #9aa3b8); margin-bottom: 3px; }
+.talk-who b { color: #b9cdff; font-weight: 650; }
+.talk-text { white-space: pre-wrap; word-break: break-word; font-size: 14px; }
+.talk-say textarea { flex: 1; resize: vertical; min-height: 40px; font: inherit; color: inherit; background: rgba(255, 255, 255, 0.05); border: 0; border-radius: 12px; padding: 9px 12px; }
+#talk-setup { margin-top: 12px; }

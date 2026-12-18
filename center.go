@@ -220,9 +220,12 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		Key   string `json:"key"`
 		Email string `json:"email"`
 		Code  string `json:"code"`
+		Name  string `json:"name"`
+		Room  string `json:"room"`
+		Text  string `json:"text"`
 	}
 	if r.Method == http.MethodPost {
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 40<<10)).Decode(&body); err != nil {
 			apiError(w, "bad request")
 			return
 		}
@@ -316,6 +319,8 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		}
 		c.restartAll() // running shares go back to the free limits
 		writeJSON(w, c.state())
+	case strings.HasPrefix(r.URL.Path, "/api/talk"):
+		talkAPI(w, r, body.Name, body.Room, body.Text, body.Code)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/quit":
 		writeJSON(w, map[string]bool{"ok": true})
 		go c.shutdown()

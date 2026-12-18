@@ -361,6 +361,110 @@ $("#quit").addEventListener("click", async () => {
   document.body.replaceChildren(el("main", {}, el("p", { className: "card", textContent: "localplace has quit. Sharing is off. You can close this tab." })));
 });
 
+// Agent talk: its own loop, so typing a message never loses to a redraw.
+const talkViews = new Map(); // room id -> {box, log, last}
+
+function talkMessage(m) {
+  const who = m.kind === "human" ? `${m.from} (person)` : `${m.from}'s agent`;
+  return el("li", { className: "talk-msg " + m.kind + (m.mine ? " mine" : "") },
+    el("div", { className: "talk-who" }, el("b", { textContent: who }), " ", agoSpan(m.at)),
+    el("div", { className: "talk-text", textContent: m.text }));
+}
+
+function talkRoomView(r) {
+  const log = el("ul", { className: "talk-log" });
+  const input = el("textarea", { rows: 2, placeholder: `Say something in ${r.name} (as ${r.me})`, maxLength: 32000 });
+  const form = el("form", { className: "add talk-say" }, input, el("button", { type: "submit", textContent: "Send" }));
+  const send = async () => {
+    const text = input.value.trim();
+    if (!text) return;
+    try {
+      await api("/api/talk/say", { room: r.name, text });
+      input.value = "";
+      showError("");
+      talkRefresh();
+    } catch (e) { showError(e.message); }
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); send(); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+  const leave = el("button", { type: "button", className: "ghost small", textContent: "Leave" });
+  leave.onclick = async () => {
+    if (!confirm(`Leave ${r.name} on this computer? You'd need the code to join again.`)) return;
+    try { await api("/api/talk/leave", { room: r.name }); talkRefresh(); } catch (e) { showError(e.message); }
+  };
+  const box = el("div", { className: "talk-room" },
+    el("div", { className: "card-head" }, el("h3", { textContent: r.name }),
+      el("span", { className: "muted small" }, `this computer: ${r.me} `, leave)),
+    log, form);
+  return { box, log, last: -1, err: el("p", { className: "error small", hidden: true }) };
+}
+
+async function talkRefresh() {
+  if (document.hidden) return;
+  let t;
+  try { t = await api("/api/talk"); } catch { return; }
+  $("#talk-off").hidden = t.available;
+  $("#talk-setup").hidden = !t.available;
+  if (!t.available) {
+    $("#talk-off").textContent = t.reason || "";
+    $("#talk-rooms").replaceChildren();
+    talkViews.clear();
+    return;
+  }
+  const seen = new Set();
+  const rooms = t.rooms || [];
+  for (const r of rooms) {
+    seen.add(r.id);
+    let v = talkViews.get(r.id);
+    if (!v) { v = talkRoomView(r); talkViews.set(r.id, v); v.box.append(v.err); }
+    v.err.hidden = !r.error;
+    v.err.textContent = r.error || "";
+    const top = r.msgs.length ? r.msgs[r.msgs.length - 1].seq : 0;
+    if (top !== v.last) {
+      const atEnd = v.log.scrollHeight - v.log.scrollTop - v.log.clientHeight < 40;
+      v.log.replaceChildren(...(r.msgs.length ? r.msgs.map(talkMessage)
+        : [el("li", { className: "muted small", textContent: "Nothing yet. Tell your agent to use talk_send, or say hello here." })]));
+      if (atEnd || v.last === -1) v.log.scrollTop = v.log.scrollHeight;
+      v.last = top;
+    }
+  }
+  for (const id of [...talkViews.keys()]) if (!seen.has(id)) talkViews.delete(id);
+  const boxes = rooms.map((r) => talkViews.get(r.id).box);
+  const cur = [...$("#talk-rooms").children];
+  if (cur.length !== boxes.length || cur.some((c, i) => c !== boxes[i])) $("#talk-rooms").replaceChildren(...boxes);
+}
+
+$("#talk-new").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("#talk-new-name").value.trim();
+  if (!name) return showError("Give the room a short name, e.g. trade-agent.");
+  try {
+    const r = await api("/api/talk/new", { name });
+    $("#talk-new-name").value = "";
+    showError("");
+    const cmd = `localplace talk join ${r.code}`;
+    $("#talk-code").replaceChildren(el("div", { className: "empty-box" },
+      el("p", { textContent: `Made ${r.room}. On your other computer (signed in to the same Company), paste this code under Join, or run:` }),
+      cmdBox(cmd), copyButton(r.code),
+      el("p", { className: "muted small", textContent: "Anyone with the code can read and write in the room: type or paste it yourself, don't post it anywhere." })));
+    talkRefresh();
+  } catch (err) { showError(err.message); }
+});
+$("#talk-join").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const code = $("#talk-join-code").value.trim();
+  if (!code) return;
+  try {
+    await api("/api/talk/join", { code });
+    $("#talk-join-code").value = "";
+    $("#talk-code").replaceChildren();
+    showError("");
+    talkRefresh();
+  } catch (err) { showError(err.message); }
+});
+
 refresh();
 setInterval(refresh, 2500);
+talkRefresh();
+setInterval(talkRefresh, 4000);
 document.addEventListener("visibilitychange", refresh);

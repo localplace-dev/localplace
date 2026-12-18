@@ -117,6 +117,29 @@ func (w *workspace) dashLanes() []dashLane {
 	return lanes
 }
 
+// talk shows Agent talk in the lane panel (read along, join in): the same
+// as the command center's, through this server's token.
+func (w *workspace) talk(rw http.ResponseWriter, r *http.Request, p string) {
+	if p == "/ws/talk" {
+		r2 := r.Clone(r.Context())
+		r2.URL.Path = "/api/talk"
+		talkAPI(rw, r2, "", "", "", "")
+		return
+	}
+	if r.Method != http.MethodPost || r.Header.Get("X-Localplace") != "1" {
+		http.Error(rw, "not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var a struct{ Room, Text string }
+	if err := json.NewDecoder(io.LimitReader(r.Body, 40<<10)).Decode(&a); err != nil {
+		http.Error(rw, "bad request", http.StatusBadRequest)
+		return
+	}
+	r2 := r.Clone(r.Context())
+	r2.URL.Path = "/api/talk/say"
+	talkAPI(rw, r2, "", a.Room, a.Text, "")
+}
+
 // act is what the person does in a lane's panel: a note for the agent, a
 // pick, "needs work", or running the last command again.
 func (w *workspace) act(rw http.ResponseWriter, r *http.Request, name string) {
@@ -255,6 +278,8 @@ func (w *workspace) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		w.dash(rw)
 	case p == "/ws/compare" || strings.HasPrefix(p, "/ws/compare/") || p == "/ws/compare.js" || p == "/ws/compare.css":
 		w.serveCompare(rw, r, p)
+	case p == "/ws/talk" || p == "/ws/talk/say":
+		w.talk(rw, r, p)
 	case p == "/ws/panel.js":
 		rw.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		fmt.Fprint(rw, panelJS)
@@ -398,6 +423,11 @@ const panelHTML = `<!doctype html><html><head><meta charset="utf-8"><title>%[1]s
 <button id="team" type="button" class="small-btn">Invite someone off your network</button>
 <div id="teambox" hidden><p class="small inv-h">Off your network · through localplace's relay</p><img id="tqr" alt="QR code: test this lane from anywhere"><p class="small warn">Through localplace's relay: encrypted on the way, but not end-to-end. The relay keeps nothing. Anyone with this link can pair, so share it only with people you trust.</p><code id="teamlink" class="small"></code><button id="teamstop" type="button" class="small-btn">Stop the link</button></div></div>
 <ul id="people" class="small"></ul></section>
+<section id="talkbox" hidden><div class="row"><h2 class="grow">Agent talk</h2><span id="talkroom" class="small muted"></span></div>
+<p class="small muted">Your agents on other computers, sealed end to end. Read along or join in.</p>
+<ol id="talklog" class="talklog"></ol>
+<textarea id="talknote" rows="2" placeholder="Say something to the agents"></textarea>
+<div class="actions"><button id="talksend" type="button">Send</button></div><div id="talksaid" class="small muted" role="status"></div></section>
 <section><h2>Test record</h2><ol id="rec"></ol></section>
 <details id="d-files"><summary>Changes <span id="change" class="muted"></span></summary><pre id="files"></pre></details>
 <details id="d-run"><summary>Last command <span id="runhead" class="muted"></span></summary><button id="rerun" type="button" class="small-btn">Run again</button><pre id="run"></pre></details>
@@ -405,7 +435,10 @@ const panelHTML = `<!doctype html><html><head><meta charset="utf-8"><title>%[1]s
 <p class="foot muted small">Kept here only. Gone when the lane stops.</p>
 <script src="/ws/panel.js?t=TOKEN"></script></body></html>`
 
-const panelCSS = `:root{color-scheme:light dark;--fg:#e9edf5;--muted:#8a93a6;--bg:#12151d;--card:#181c26;--line:#232838;--ok:#3ddc84;--bad:#ff6b6b;--acc:#5b9bff;--you:#c792ff}
+const panelCSS = `.talklog{list-style:none;margin:8px 0;padding:0;max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.talklog li{padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);font-size:13px}.talklog li.mine{background:rgba(120,150,255,.14)}
+.talklog .ago{margin-left:6px;color:var(--muted);font-size:11px}.talktext{white-space:pre-wrap;word-break:break-word;margin-top:2px}
+:root{color-scheme:light dark;--fg:#e9edf5;--muted:#8a93a6;--bg:#12151d;--card:#181c26;--line:#232838;--ok:#3ddc84;--bad:#ff6b6b;--acc:#5b9bff;--you:#c792ff}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.45 -apple-system,system-ui,Segoe UI,sans-serif}
 header{position:sticky;top:0;z-index:2;background:var(--bg);padding:12px 14px 10px;border-bottom:1px solid var(--line)}
 .row{display:flex;gap:8px;align-items:center}.row b{font:600 14px ui-monospace,Menlo,Consolas,monospace;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -496,4 +529,15 @@ else{$('runhead').textContent='· nothing run yet';$('run').textContent='';$('re
 var lg=$('logs'),atEnd=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-4;lg.textContent=d.logs;if(atEnd)lg.scrollTop=lg.scrollHeight;
 record(d)}
 function tick(){fetch(base+'/data'+q).then(function(r){if(!r.ok)throw 0;return r.json()}).then(show).catch(function(){$('dot').className='dot off';$('tests').textContent='lane stopped';$('tests').className='pill bad'})}
-tick();setInterval(tick,1000)})();`
+var talkRoom='',talkTop=-1;
+function talk(){if(document.hidden)return;fetch('/ws/talk'+q).then(function(r){return r.json()}).then(function(d){var rooms=(d&&d.available&&d.rooms)||[];
+$('talkbox').hidden=!rooms.length;if(!rooms.length)return;var rm=rooms[0];talkRoom=rm.name;
+$('talkroom').textContent=rm.name+(rooms.length>1?' (+'+(rooms.length-1)+' more in the localplace app)':'');
+var ms=(rm.msgs||[]).slice(-8),top=ms.length?ms[ms.length-1].seq:0;if(top===talkTop)return;talkTop=top;var ol=$('talklog');ol.textContent='';
+if(!ms.length)ol.append(el('li','muted small','Nothing yet.'));
+ms.forEach(function(m){var li=el('li',m.mine?'mine':'');li.append(el('span','who '+(m.kind==='human'?'you':'agent'),m.kind==='human'?m.from+' (person)':m.from+"'s agent"));
+var a=el('span','ago',ago(m.at));a.dataset.when=m.at;li.append(a,el('div','talktext',m.text));ol.append(li)});ol.scrollTop=ol.scrollHeight}).catch(function(){})}
+function talkSend(){var v=$('talknote').value.trim();if(!v||!talkRoom)return;fetch('/ws/talk/say'+q,{method:'POST',headers:{'Content-Type':'application/json','X-Localplace':'1'},body:JSON.stringify({room:talkRoom,text:v})})
+.then(function(r){return r.ok?null:r.json().then(function(j){return j.error||'Couldn\'t send.'})}).then(function(err){if(err){$('talksaid').textContent=err;return}$('talknote').value='';$('talksaid').textContent='';talk()},function(){$('talksaid').textContent='Couldn\'t send.'})}
+$('talksend').onclick=talkSend;$('talknote').addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();talkSend()}});
+tick();setInterval(tick,1000);talk();setInterval(talk,4000)})();`

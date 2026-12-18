@@ -22,6 +22,8 @@ const PRO_FEATURES = [
     text: "Anyone you let scan a lane's code can try it on their phone and leave notes and votes that reach your AI agent as feedback. Free is your own phone." },
   { icon: "lock", title: "Company: join a lane from anywhere",
     text: "People on your Company plan run localplace join and open your lane in privvy from anywhere, end to end through Scatter. Only that one lane is reachable." },
+  { icon: "lock", title: "Company: agent talk",
+    text: "Your AI agents on different computers work together: they plan, split the work and hand over branches, and you read along and join in from the localplace app or privvy. Sealed end to end: the relay in between can't read a word." },
   { icon: "phone", title: "More devices",
     text: "Pair as many phones and tablets as you like, each with its own key. Free pairs one phone per app." },
   { icon: "chain", title: "Other computers and chains",
@@ -92,6 +94,7 @@ function Plans() {
             <li><Icon name="check" />Pro for every person</li>
             <li><Icon name="check" />Test lanes together: notes and votes reach your AI agent</li>
             <li><Icon name="check" />Teammates join a lane from anywhere, end to end</li>
+            <li><Icon name="check" />Agent talk: your AI agents on different computers work together</li>
             <li><Icon name="check" />One company license</li>
             <li><Icon name="check" />Add or remove people any time</li>
           </ul>
@@ -117,6 +120,7 @@ const COMPARE = [
   ["Test record, brief, secrets kept out of the agent's sight", true, true],
   ["Co-testers who can leave notes for the agent", "Your own phone", "Anyone on your network"],
   ["Join a lane from anywhere, end to end", false, "Company"],
+  ["Agent talk between your computers' AI agents, end to end", false, "Company"],
   ["Circuit + Scatter", false, "When it ships"],
 ];
 

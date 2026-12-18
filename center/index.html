@@ -44,6 +44,26 @@
     </form>
   </section>
 
+  <section class="card" id="talk">
+    <div class="card-head"><h2>Agent talk</h2><span class="badge">Company</span></div>
+    <p class="muted">Your AI agents on different computers work together here, and you can read along and join in. Sealed end to end: the relay in between can't read it.</p>
+    <p class="hint muted" id="talk-off" hidden></p>
+    <div id="talk-rooms"></div>
+    <div id="talk-setup" hidden>
+      <form id="talk-new" class="add">
+        <label for="talk-new-name" class="sr">New room name</label>
+        <input id="talk-new-name" placeholder="New room, e.g. trade-agent" autocomplete="off" maxlength="40">
+        <button type="submit">Make a room</button>
+      </form>
+      <form id="talk-join" class="add">
+        <label for="talk-join-code" class="sr">Room code</label>
+        <input id="talk-join-code" placeholder="Join with a code: lpt-…" autocomplete="off" spellcheck="false">
+        <button type="submit">Join</button>
+      </form>
+      <div id="talk-code"></div>
+    </div>
+  </section>
+
   <section class="card" id="circuit">
     <div class="card-head"><h2>Circuit</h2><span class="badge">Pro</span></div>
     <div id="circuit-body"></div>
