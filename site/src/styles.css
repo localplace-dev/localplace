@@ -358,3 +358,14 @@ body { background: transparent; }
 @media (max-width: 640px) { .stand { font-size: 22px; } }
 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 22px; }
 .who-chip { font-size: 13.5px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
+
+/* ---------- phones: center headings ---------- */
+@media (max-width: 640px) {
+  .hero-copy { text-align: center; }
+  .hero-copy .lead { margin-left: auto; margin-right: auto; }
+  .hero-copy .cta { justify-content: center; }
+  .section h2, .section .sub, .cmd-title, .hero-pro { text-align: center; }
+  .section .sub { margin-left: auto; margin-right: auto; }
+  .who { justify-content: center; }
+  .pro-cta { align-items: center; text-align: center; }
+}
