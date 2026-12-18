@@ -13,7 +13,11 @@
 <body>
 <header class="top">
   <div class="brand"><img src="/icon.svg" alt="" width="28" height="28"><span>localplace</span><span id="edition" class="badge"></span></div>
-  <button id="quit" class="ghost" type="button" title="Stop all sharing and quit">Quit</button>
+  <div class="top-actions">
+    <span id="acct-who" class="acct-who" hidden></span>
+    <button id="acct-btn" type="button" hidden>Sign in</button>
+    <button id="quit" class="ghost" type="button" title="Stop all sharing and quit">Quit</button>
+  </div>
 </header>
 
 <main>
@@ -65,29 +69,36 @@
       <a id="get-pro" class="link" href="https://localplace.dev/pro/" target="_blank" rel="noopener noreferrer">Get Pro</a>
     </div>
     <p id="free-signin" class="hint muted" hidden>This is the open-source build, without sign-in. Have Pro or Company? <a id="account-link" class="link" target="_blank" rel="noopener noreferrer">Install the localplace app</a> and sign in there.</p>
-    <form id="signin" class="add" hidden>
-      <label for="email" class="sr">Email</label>
-      <input id="email" type="email" placeholder="Email on your Pro or Company plan" autocomplete="email" spellcheck="false">
-      <button type="submit">Email me a code</button>
-    </form>
-    <form id="signin-code" class="add" hidden>
-      <label for="code" class="sr">Code from the email</label>
-      <input id="code" placeholder="Code from the email (XXXXX-XXXXX)" autocomplete="one-time-code" spellcheck="false">
-      <button type="submit">Sign in</button>
-    </form>
-    <p id="signin-msg" class="hint muted" hidden></p>
-    <details id="key-box" hidden>
-      <summary class="muted">Or paste a license key</summary>
-      <form id="activate" class="add">
-        <label for="key" class="sr">License key</label>
-        <input id="key" placeholder="Paste your license key (PP1…)" autocomplete="off" spellcheck="false">
-        <button type="submit">Activate</button>
-      </form>
-    </details>
   </section>
 
   <p class="foot muted">Only this computer can open this page. <span id="version"></span></p>
 </main>
+
+<dialog id="acct-dialog" class="acct-dialog" aria-labelledby="acct-title">
+  <h2 id="acct-title">Sign in to localplace</h2>
+  <p class="muted">One account for localplace and privvy. Type the email on your Pro or Company plan and we'll email you a code. No password.</p>
+    <form id="signin" class="add" hidden>
+    <label for="email" class="sr">Email</label>
+    <input id="email" type="email" placeholder="Email on your Pro or Company plan" autocomplete="email" spellcheck="false">
+    <button type="submit">Email me a code</button>
+  </form>
+  <form id="signin-code" class="add" hidden>
+    <label for="code" class="sr">Code from the email</label>
+    <input id="code" placeholder="Code from the email (XXXXX-XXXXX)" autocomplete="one-time-code" spellcheck="false">
+    <button type="submit">Sign in</button>
+  </form>
+  <p id="signin-msg" class="hint muted" hidden></p>
+  <details id="key-box" hidden>
+    <summary class="muted">Or paste a license key</summary>
+    <form id="activate" class="add">
+      <label for="key" class="sr">License key</label>
+      <input id="key" placeholder="Paste your license key (PP1…)" autocomplete="off" spellcheck="false">
+      <button type="submit">Activate</button>
+    </form>
+  </details>
+  <p id="dialog-error" class="error" role="alert" hidden></p>
+  <p class="dialog-foot"><button id="acct-close" class="ghost" type="button">Not now</button></p>
+</dialog>
 
 <template id="share-tpl">
   <article class="card share">

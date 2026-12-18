@@ -18,9 +18,13 @@ async function api(path, body) {
 }
 
 function showError(msg) {
-  const el = $("#error");
+  // While the sign-in box is open, say it there: the page behind is covered.
+  const d = $("#acct-dialog");
+  const inBox = d && d.open && msg;
+  const el = $(inBox ? "#dialog-error" : "#error");
   el.textContent = msg || "";
   el.hidden = !msg;
+  if (!msg && d) $("#dialog-error").hidden = true;
 }
 
 async function act(path, body) {
@@ -268,9 +272,26 @@ function render(st) {
   $("#signin-msg").hidden = !st.canSignIn || !signedOut || signinEmail === "";
   $("#key-box").hidden = !st.canActivate || st.proActive;
   if (st.proActive) signinEmail = "";
+
+  // The account, top right: Sign in, or who you are and Sign out.
+  const btn = $("#acct-btn");
+  btn.hidden = !st.canSignIn;
+  $("#acct-who").hidden = !st.proActive || !st.accountEmail;
+  $("#acct-who").textContent = st.proActive ? `${st.accountPlan} · ${st.accountEmail}` : "";
+  btn.textContent = st.proActive ? "Sign out" : "Sign in";
+  btn.className = st.proActive ? "ghost" : "";
+  if (st.proActive && $("#acct-dialog").open) $("#acct-dialog").close();
+  if (!opened && st.canSignIn && !st.proActive && location.hash === "#signin") { opened = true; openSignIn(); }
 }
 
 var signinEmail = ""; // set once a code was sent (var: render reads it before this line runs)
+var opened = false;    // #signin opened the dialog once already
+
+function openSignIn() {
+  const d = $("#acct-dialog");
+  if (!d.open) d.showModal();
+  (signinEmail ? $("#code") : $("#email")).focus();
+}
 
 async function refresh() {
   if (busy || document.hidden) return;
@@ -302,6 +323,11 @@ $("#activate").addEventListener("submit", (e) => {
   if (!key) return;
   act("/api/activate", { key }).then(() => ($("#key").value = ""));
 });
+$("#acct-btn").addEventListener("click", () => {
+  if ($("#acct-btn").textContent === "Sign out") act("/api/signout", {});
+  else openSignIn();
+});
+$("#acct-close").addEventListener("click", () => $("#acct-dialog").close());
 $("#signin").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = $("#email").value.trim();

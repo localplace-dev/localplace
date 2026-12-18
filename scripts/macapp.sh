@@ -42,6 +42,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+# privvy rides inside, so one download has both (PRIVVY_APP: a built privvy.app).
+if [ -n "${PRIVVY_APP:-}" ] && [ -d "$PRIVVY_APP" ]; then
+  ditto "$PRIVVY_APP" "$APP/Contents/Resources/privvy.app"
+  echo "bundled privvy from $PRIVVY_APP"
+fi
+
 # Ad-hoc signature: not notarized, but keeps macOS from calling the app damaged.
 codesign --force --deep --sign - "$APP" 2>/dev/null || true
 rm -f "$OUT"

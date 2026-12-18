@@ -46,7 +46,7 @@ const INSTALL = {
     label: "macOS",
     files: [],
     steps: ["curl -fsSL https://localplace.dev/install.sh | sh"],
-    note: <>Installs the menu bar app and the <code>localplace</code> command: an @ appears in your menu bar. Or download <a href={`${APP}/localplace-macos.zip`}>the zip</a>; macOS then asks you to allow it once in System Settings, Privacy &amp; Security, <b>Open Anyway</b>. Have Pro? Click the @, then <b>Sign in</b>.</>,
+    note: <>Installs the localplace app, with privvy inside, and the <code>localplace</code> command. It opens in its own window; sign in at the top right for Pro. Or download <a href={`${APP}/localplace-macos.zip`}>the zip</a>; macOS then asks you to allow it once in System Settings, Privacy &amp; Security, <b>Open Anyway</b>. Have Pro? Click the @, then <b>Sign in</b>.</>,
   },
   windows: {
     label: "Windows",

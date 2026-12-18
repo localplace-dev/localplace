@@ -19,6 +19,13 @@ func privvyPath() string {
 	if p := os.Getenv("LOCALPLACE_PRIVVY"); p != "" { // a specific privvy, e.g. a dev build
 		return p
 	}
+	// The privvy inside the localplace app (one download has both).
+	if self, err := os.Executable(); err == nil && runtime.GOOS == "darwin" {
+		p := filepath.Join(filepath.Dir(self), "..", "Resources", "privvy.app", "Contents", "MacOS", "privvy")
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			return filepath.Clean(p)
+		}
+	}
 	if p, err := exec.LookPath("privvy"); err == nil {
 		return p
 	}

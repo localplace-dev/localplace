@@ -34,7 +34,7 @@ func trayReady(c *center) {
 		systray.SetIcon(trayColorPNG)
 	}
 	systray.SetTooltip("localplace")
-	systray.SetOnTapped(func() { openURL(c.url()) }) // left click on Windows and Linux
+	systray.SetOnTapped(func() { c.open() }) // left click on Windows and Linux
 
 	open := systray.AddMenuItem("Open command center", "Show your apps, QR codes and paired phones")
 	status := systray.AddMenuItem("Not sharing anything", "")
@@ -49,7 +49,7 @@ func trayReady(c *center) {
 		for {
 			select {
 			case <-open.ClickedCh:
-				openURL(c.url())
+				c.open()
 			case <-quit.ClickedCh:
 				c.shutdown()
 			case <-c.quit:

@@ -189,3 +189,17 @@ h2 { font-size: 20px; font-weight: 750; letter-spacing: -0.02em; margin-bottom: 
 /* Read-only sections sit open on the sky, like the site's feature lists. */
 #savings, #all-devices, .settings { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 8px 4px; margin-bottom: 26px; }
 .foot { position: relative; z-index: 1; }
+
+/* ---------- account: top right, and the sign-in box ---------- */
+.top-actions { display: flex; align-items: center; gap: 10px; }
+.acct-who { font-size: 13px; color: var(--muted); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-dialog { width: min(460px, calc(100vw - 32px)); padding: 24px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 20px; color: var(--fg);
+  background: radial-gradient(120% 80% at 0% 0%, rgba(255, 255, 255, 0.08), transparent 55%), rgba(14, 18, 38, 0.92);
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.8); }
+.acct-dialog::backdrop { background: rgba(3, 5, 12, 0.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.acct-dialog h2 { font-size: 22px; margin: 0 0 8px; }
+.acct-dialog p { margin: 0 0 14px; }
+.acct-dialog .add { margin-top: 0; }
+.dialog-foot { margin: 16px 0 0 !important; text-align: right; }
+@media (max-width: 560px) { .acct-who { display: none; } }
+.acct-dialog .error { margin: 12px 0 0; }

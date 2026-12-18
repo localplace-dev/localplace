@@ -43,6 +43,8 @@ var (
 	// Sign in with an email: a code is emailed, then the code activates the plan.
 	proSignInStart  func(email string) error
 	proSignInVerify func(email, code string) (msg string, err error)
+	proAccount      func() (email, plan string) // who's signed in, for the header
+	proSignOut      func() error
 )
 
 // accountURL is where anyone signs in to their Pro or Company plan (and
@@ -69,6 +71,18 @@ func newCenter() *center {
 }
 
 // url is what the tray icon opens: it carries the secret once.
+// open shows the command center: in its own window where there is one
+// (macOS), otherwise in the browser.
+func (c *center) open() { c.openAt("") }
+
+// openAt shows the command center at a part of the page: "#signin" opens
+// the sign-in box (privvy's Sign in uses it).
+func (c *center) openAt(hash string) {
+	if !showCenterWindow(c.url() + hash) {
+		openURL(c.url() + hash)
+	}
+}
+
 func (c *center) url() string {
 	return fmt.Sprintf("http://127.0.0.1:%d/?t=%s", c.port, c.token)
 }
@@ -100,6 +114,20 @@ func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Lets a second launch recognise a running command center. Reveals nothing.
 	if r.URL.Path == "/ping" {
 		fmt.Fprint(w, "localplace command center")
+		return
+	}
+	// A second launch asks the running one to show its window (it has the token).
+	if r.URL.Path == "/show" && r.Method == http.MethodPost {
+		if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("t")), []byte(c.token)) != 1 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if r.URL.Query().Get("signin") == "1" {
+			c.openAt("#signin")
+		} else {
+			c.open()
+		}
+		fmt.Fprint(w, "ok")
 		return
 	}
 	// The link from the tray icon trades its secret for a cookie, then drops it from the address bar.
@@ -157,6 +185,8 @@ type stateInfo struct {
 	ProMessage   string      `json:"proMessage"`
 	CanActivate  bool        `json:"canActivate"`
 	CanSignIn    bool        `json:"canSignIn"`
+	AccountEmail string      `json:"accountEmail"`
+	AccountPlan  string      `json:"accountPlan"`
 	AccountURL   string      `json:"accountURL"`
 	Shares       []shareInfo `json:"shares"`
 	Detected     []int       `json:"detected"`
@@ -274,6 +304,17 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c.restartAll() // so running shares pick up Pro features
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/signout":
+		if proSignOut == nil {
+			apiError(w, "Nothing to sign out of in this build.")
+			return
+		}
+		if err := proSignOut(); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		c.restartAll() // running shares go back to the free limits
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/quit":
 		writeJSON(w, map[string]bool{"ok": true})
@@ -396,6 +437,9 @@ func (c *center) state() stateInfo {
 		StartAtLogin: startAtLogin(), LoginSupport: loginSupported(), HasPrivvy: privvyPath() != ""}
 	if proStatus != nil {
 		out.ProActive, out.ProMessage = proStatus()
+		if out.ProActive && proAccount != nil {
+			out.AccountEmail, out.AccountPlan = proAccount()
+		}
 	}
 	out.Agents, out.Savings, out.Devices = agents(), savingsSummary(), pairedDevices()
 	out.Limits = limitsInfo{Lanes: laneLimit(), Privvy: privvyLimit(), Look: lookLimit()}
@@ -514,7 +558,9 @@ type centerInfo struct {
 func centerInfoPath() string { return filepath.Join(configDir(), "command-center.json") }
 
 // alreadyRunning opens the existing command center, if there is one.
-func alreadyRunning() bool {
+func alreadyRunning() bool { return alreadyRunningAt("") }
+
+func alreadyRunningAt(hash string) bool {
 	b, err := os.ReadFile(centerInfoPath())
 	if err != nil {
 		return false
@@ -533,19 +579,30 @@ func alreadyRunning() bool {
 	if string(b) != "localplace command center" {
 		return false
 	}
-	openURL(fmt.Sprintf("http://127.0.0.1:%d/?t=%s", ci.Port, ci.Token))
+	show := fmt.Sprintf("http://127.0.0.1:%d/show?t=%s", ci.Port, ci.Token)
+	if hash == "#signin" {
+		show += "&signin=1"
+	}
+	if resp, err := cl.Post(show, "text/plain", nil); err == nil && resp.StatusCode == http.StatusOK {
+		resp.Body.Close()
+		return true
+	}
+	openURL(fmt.Sprintf("http://127.0.0.1:%d/?t=%s%s", ci.Port, ci.Token, hash))
 	return true
 }
 
 // runCommandCenter starts the command center and its tray icon.
 func runCommandCenter(args ...string) {
-	background := false
+	background, hash := false, ""
 	for _, a := range args {
-		if a == "--background" || a == "-background" {
+		switch a {
+		case "--background", "-background":
 			background = true
+		case "--signin", "-signin":
+			hash = "#signin"
 		}
 	}
-	if !background && alreadyRunning() {
+	if !background && alreadyRunningAt(hash) {
 		return
 	}
 	c := newCenter()
@@ -560,7 +617,7 @@ func runCommandCenter(args ...string) {
 	defer os.Remove(centerInfoPath())
 
 	if !background {
-		openURL(c.url())
+		c.openAt(hash)
 	}
 	fmt.Printf("localplace command center: %s\n", c.url())
 	runTray(c) // blocks until Quit
