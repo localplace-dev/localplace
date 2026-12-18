@@ -76,13 +76,18 @@ func openInPrivvy(u string) error {
 }
 
 // openInPrivvyTabs opens several pages as tabs in one clean privvy window
-// (privvy 0.1.12+), or a window each with an older privvy.
+// (privvy 0.1.12+ on macOS, 0.1.13+ on Windows), or a window each with an
+// older privvy.
 func openInPrivvyTabs(urls []string) error {
 	p := privvyPath()
 	if p == "" {
 		return fmt.Errorf("%s", privvyMissing)
 	}
-	if len(urls) < 2 || !privvyAtLeast(p, [3]int{0, 1, 12}) {
+	min := [3]int{0, 1, 12} // tabs on macOS
+	if runtime.GOOS == "windows" {
+		min = [3]int{0, 1, 13} // and on Windows
+	}
+	if len(urls) < 2 || !privvyAtLeast(p, min) {
 		for _, u := range urls {
 			if err := openInPrivvy(u); err != nil {
 				return err
