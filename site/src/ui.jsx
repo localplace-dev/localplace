@@ -63,6 +63,11 @@ export function Cmd({ children, copy = true }) {
 }
 
 export function Header({ page }) {
+  // The page is drawn after load, so the browser's own jump to #section misses it.
+  useEffect(() => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+  }, []);
   return (
     <header className="top">
       <div className="wrap top-inner">
@@ -71,8 +76,8 @@ export function Header({ page }) {
           localplace
         </a>
         <nav aria-label="Main">
+          <a href="/features/" aria-current={page === "features" ? "page" : undefined}>Features</a>
           <a href="/#install" className="hide-sm">Install</a>
-          <a href="/#security" className="hide-sm">Security</a>
           <a href="/pro/" aria-current={page === "pro" ? "page" : undefined}>Pro</a>
           <a href="/privvy/" aria-current={page === "privvy" ? "page" : undefined}>privvy</a>
           <a href={REPO} className="gh">
@@ -90,6 +95,7 @@ export function Footer() {
       <div className="wrap foot-inner">
         <span>localplace · dev tools that keep your work on your machine · open source, MIT</span>
         <span className="foot-links">
+          <a href="/features/">Features</a>
           <a href={REPO}>Source</a>
           <a href={`${REPO}/releases`}>Releases</a>
           <a href="/pro/">Pro</a>

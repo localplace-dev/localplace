@@ -22,6 +22,7 @@ export default defineConfig({
         main: resolve(import.meta.dirname, "index.html"),
         pro: resolve(import.meta.dirname, "pro/index.html"),
         privvy: resolve(import.meta.dirname, "privvy/index.html"),
+        features: resolve(import.meta.dirname, "features/index.html"),
       },
     },
   },
