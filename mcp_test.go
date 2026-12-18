@@ -109,7 +109,7 @@ func TestMCPListsTools(t *testing.T) {
 		}
 	}
 	want := "Lanes (0 of 2)"
-	if maxLanes == 0 { // Pro: no limit
+	if laneLimit() == 0 { // Pro: no limit
 		want = "Lanes (0)"
 	}
 	if text, isErr := c.tool("apps", nil); isErr || !strings.Contains(text, want) {
@@ -118,7 +118,7 @@ func TestMCPListsTools(t *testing.T) {
 	if _, isErr := c.tool("check", map[string]any{"target": "nope"}); !isErr {
 		t.Fatal("check on an unknown lane should be an error")
 	}
-	if maxPrivvyAtOnce == 1 {
+	if privvyLimit() == 1 {
 		if text, isErr := c.tool("open_privvy", map[string]any{"targets": []string{"3000", "3001"}}); !isErr || !strings.Contains(text, "Pro") {
 			t.Fatalf("free: opening two at once should point to Pro: %s", text)
 		}
@@ -172,10 +172,10 @@ func TestLanesCompareTwoVersions(t *testing.T) {
 		}
 	}
 	third, isErr := c.tool("lane_start", map[string]any{"name": "third", "dir": repo, "command": cmd})
-	if maxLanes > 0 && (!isErr || !strings.Contains(third, "free version runs 2")) {
+	if laneLimit() > 0 && (!isErr || !strings.Contains(third, "free version runs 2")) {
 		t.Fatalf("third lane should hit the free limit: %s", third)
 	}
-	if maxLanes == 0 && isErr {
+	if laneLimit() == 0 && isErr {
 		t.Fatalf("Pro: third lane should start: %s", third)
 	}
 	text, isErr := c.tool("compare", map[string]any{"targets": []string{"old", "new"}, "paths": []string{"/", "/missing"}})
@@ -219,7 +219,7 @@ func TestLaneThatNeverListens(t *testing.T) {
 
 func TestLookLimitsAndTiles(t *testing.T) {
 	c := startMCP(t)
-	if maxLookTargets == 1 {
+	if lookLimit() == 1 {
 		if text, isErr := c.tool("look", map[string]any{"targets": []string{"3000", "3001"}}); !isErr || !strings.Contains(text, "Pro") {
 			t.Fatalf("free: look at two targets should point to Pro: %s", text)
 		}

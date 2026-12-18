@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./styles.css";
 import Starfield from "./Starfield.jsx";
 import Demo from "./Demo.jsx";
-import { Header, Footer, Reveal, Cmd, Icon, DL } from "./ui.jsx";
+import { Header, Footer, Reveal, Cmd, Icon, APP } from "./ui.jsx";
 
 function detectOS() {
   const ua = navigator.userAgent || "";
@@ -46,7 +46,7 @@ const INSTALL = {
     label: "macOS",
     files: [],
     steps: ["curl -fsSL https://localplace.dev/install.sh | sh"],
-    note: <>Installs the menu bar app and the <code>localplace</code> command: an @ appears in your menu bar. Or download <a href="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-macos.zip">the zip</a>; macOS then asks you to allow it once in System Settings, Privacy &amp; Security, <b>Open Anyway</b>. Pro: <code>curl -fsSL https://localplace-pro.localplace.workers.dev/install.sh | sh</code> signs you in and installs.</>,
+    note: <>Installs the menu bar app and the <code>localplace</code> command: an @ appears in your menu bar. Or download <a href={`${APP}/localplace-macos.zip`}>the zip</a>; macOS then asks you to allow it once in System Settings, Privacy &amp; Security, <b>Open Anyway</b>. Have Pro? Click the @, then <b>Sign in</b>.</>,
   },
   windows: {
     label: "Windows",
@@ -63,7 +63,7 @@ const INSTALL = {
     label: "Go",
     files: [],
     steps: ["go install localplace.dev@latest"],
-    note: <>Needs Go 1.24 or later.</>,
+    note: <>Builds the open-source core (no Pro sign-in). Needs Go 1.24 or later.</>,
   },
 };
 
@@ -85,7 +85,7 @@ function Install() {
         {cur.files.length > 0 && (
           <div className="files">
             {cur.files.map(([what, file]) => (
-              <a key={file} className="file" href={`${DL}/${file}`}>
+              <a key={file} className="file" href={`${APP}/${file}`}>
                 <span><b>{what}</b><code>{file}</code></span>
                 <span className="dl-arrow" aria-hidden="true">↓</span>
               </a>
@@ -96,9 +96,8 @@ function Install() {
         {cur.note && <p className="note">{cur.note}</p>}
       </div>
       <p className="verify">
-        Every release file is built on GitHub and signed. Check one with{" "}
-        <code>gh attestation verify &lt;file&gt; --repo localplace-dev/localplace</code>{" "}
-        · <a href={`${DL}/SHA256SUMS.txt`}>checksums</a>
+        One app for everyone: free until you sign in, then Pro. <a href={`${APP}/SHA256SUMS.txt`}>Checksums</a>.
+        Prefer to build it yourself? The open-source core is on <a href="https://github.com/localplace-dev/localplace">GitHub</a> (without Pro).
       </p>
     </div>
   );
@@ -122,11 +121,11 @@ function Home() {
               {os === "mac"
                 ? <a className="btn primary" href="#install">Install for macOS</a>
                 : mainFile
-                ? <a className="btn primary" href={`${DL}/${mainFile}`}>Download for {INSTALL[os].label}</a>
+                ? <a className="btn primary" href={`${APP}/${mainFile}`}>Download for {INSTALL[os].label}</a>
                 : <a className="btn primary" href="#install">Download</a>}
               <a className="btn" href="/privvy/">Get privvy</a>
             </div>
-            <p className="small muted">Free and open source · Windows, macOS, Linux · <a href="#install">other platforms</a></p>
+            <p className="small muted">Free until you sign in · open-source core · Windows, macOS, Linux · <a href="#install">other platforms</a></p>
           </div>
           <Demo />
         </section>

@@ -52,7 +52,7 @@ function Plans() {
         <div className="plan rise d1">
           <h3>Free</h3>
           <div className="price"><span className="amt">$0</span><span className="per">forever</span></div>
-          <p className="plan-sub">This computer and one phone, per app. Open source.</p>
+          <p className="plan-sub">This computer and one phone, per app. No account needed.</p>
           <a className="btn" href="/#install">Download</a>
           <ul className="incl">
             <li><Icon name="check" />QR pairing, phone remembered</li>
@@ -126,11 +126,11 @@ const FAQ = [
   ["What happens if a payment fails or I cancel?",
     "Pro keeps working for 14 days past the paid-through date, then localplace goes back to the free version. Nothing breaks: your one phone keeps working."],
   ["How do I get started after buying?",
-    "You'll see your key right after checkout, and it's emailed too. Run localplace activate <key> once. Renewals happen by themselves."],
+    "Open localplace, click the @ in your menu bar and sign in with the email you paid with (or run localplace login). It's the same app you already have: Pro turns on. Renewals happen by themselves."],
   ["How do Company seats work?",
-    "Pick how many people at checkout (3 or more) and change it any time. One key covers everyone and shows your company name. If you were on the earlier Company price, you keep it."],
+    "Pick how many people at checkout (3 or more) and change it any time. Add people by email on your account page; each signs in with their own email. If you were on the earlier Company price, you keep it."],
   ["Does the free version stay free?",
-    "Yes. The free version is open source and stays that way."],
+    "Yes. It's the same app: free until you sign in, and its core is open source on GitHub."],
 ];
 
 function Pro() {

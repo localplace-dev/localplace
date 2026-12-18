@@ -157,3 +157,17 @@ input::placeholder { color: rgba(214, 222, 240, 0.45); }
 .pill { border-color: var(--line); background: rgba(255, 255, 255, 0.05); }
 .switch span { background: rgba(255, 255, 255, 0.14); }
 .error { border-radius: 14px; background: rgba(255, 123, 114, 0.1); }
+
+/* ---------- calmer: no outlines, softer shapes, space between ---------- */
+.card { border-color: transparent; border-radius: 16px; padding: 20px; margin: 0 0 18px; }
+.top { border-bottom-color: transparent; }
+.chip, .lane, .stat, pre.cmd, .pill, .qr { border-color: transparent; }
+.chip, .lane, .stat, pre.cmd { background: rgba(255, 255, 255, 0.045); border-radius: 12px; }
+.badge { background: none; border: 0; padding: 0 0 0 4px; color: #b9cdff; }
+h2 { color: #eef1f8; }
+.settings .row + .row, .settings .row + #free-signin, .settings .row + form { border-top: 0; }
+input { border-color: transparent; background: rgba(0, 0, 0, 0.28); }
+button.ghost, a.button { border-color: transparent; background: rgba(255, 255, 255, 0.07); }
+main { padding-top: 24px; }
+.devices li, .agent + .agent, .record, .record li, .kv li { border-top-color: rgba(255, 255, 255, 0.05); }
+.settings .row + .row { border-top: 0; padding-top: 16px; }

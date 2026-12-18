@@ -3,13 +3,14 @@
 #
 #   curl -fsSL https://localplace.dev/install.sh | sh
 #
-# Downloads the latest localplace.app from GitHub, puts it in /Applications
+# Downloads the latest localplace.app, puts it in /Applications
 # (or ~/Applications), and adds a `localplace` command. Read it first if you
 # like: it only touches those two places. (Downloading the zip in a browser
 # works too, but macOS then asks you to approve it in System Settings.)
 set -eu
 
-URL="https://github.com/localplace-dev/localplace/releases/latest/download/localplace-macos.zip"
+# One app for everyone: free until you sign in, then Pro.
+URL="https://localplace-pro.localplace.workers.dev/app/localplace-macos.zip"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'localplace install: %s\n' "$*" >&2; exit 1; }
@@ -48,3 +49,4 @@ if pgrep -x localplace >/dev/null 2>&1; then
 fi
 say ""
 say "Open it:  open -a localplace    (or: localplace 3000)"
+say "Have Pro or Company? Click the @ in your menu bar and sign in, or run: localplace login"

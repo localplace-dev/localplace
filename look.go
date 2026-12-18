@@ -83,7 +83,7 @@ func (s *mcpServer) toolLook(args json.RawMessage) ([]map[string]any, error) {
 	if len(targets) == 0 {
 		return nil, fmt.Errorf("give a target (lane name or port) or targets")
 	}
-	if maxLookTargets > 0 && len(targets) > maxLookTargets {
+	if maxLookTargets := lookLimit(); maxLookTargets > 0 && len(targets) > maxLookTargets {
 		return nil, fmt.Errorf("the free version looks at one lane or app at a time. localplace Pro looks at every lane at once: https://localplace.dev/pro/")
 	}
 	if len(a.Sizes) == 0 {

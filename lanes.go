@@ -31,6 +31,32 @@ var maxLanes = 2
 // limit. Free: 1. localplace Pro: several at once (0).
 var maxPrivvyAtOnce = 1
 
+// proUnlimited reports whether a Pro license is active; Pro fills it in.
+// Until it says yes the free limits apply, in the Pro app too, so one app
+// can serve everyone: free until you sign in.
+var proUnlimited = func() bool { return false }
+
+func laneLimit() int {
+	if proUnlimited() {
+		return 0
+	}
+	return maxLanes
+}
+
+func privvyLimit() int {
+	if proUnlimited() {
+		return 0
+	}
+	return maxPrivvyAtOnce
+}
+
+func lookLimit() int {
+	if proUnlimited() {
+		return 0
+	}
+	return maxLookTargets
+}
+
 // (maxLookTargets, for the look tool, is in look.go.)
 
 // remoteLaneStart runs a lane on another computer in the chain. Pro only.
@@ -137,7 +163,7 @@ func (b *lab) startLane(o laneOptions) (*lane, error) {
 		b.mu.Unlock()
 		return nil, fmt.Errorf("a lane called %q is already running (lane_stop it first)", o.Name)
 	}
-	if maxLanes > 0 && len(b.lanes) >= maxLanes {
+	if maxLanes := laneLimit(); maxLanes > 0 && len(b.lanes) >= maxLanes {
 		b.mu.Unlock()
 		return nil, fmt.Errorf("the free version runs %d lanes at once. Stop one, or get localplace Pro for unlimited lanes: https://localplace.dev/pro/", maxLanes)
 	}

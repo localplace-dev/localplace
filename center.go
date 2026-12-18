@@ -256,7 +256,7 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/signin/start":
 		if proSignInStart == nil {
-			apiError(w, "This is the free version. Sign in at "+accountURL+" to download localplace Pro.")
+			apiError(w, "This is the open-source build, without sign-in. Install the localplace app from localplace.dev/#install and sign in there.")
 			return
 		}
 		if err := proSignInStart(body.Email); err != nil {
@@ -398,7 +398,7 @@ func (c *center) state() stateInfo {
 		out.ProActive, out.ProMessage = proStatus()
 	}
 	out.Agents, out.Savings, out.Devices = agents(), savingsSummary(), pairedDevices()
-	out.Limits = limitsInfo{Lanes: maxLanes, Privvy: maxPrivvyAtOnce, Look: maxLookTargets}
+	out.Limits = limitsInfo{Lanes: laneLimit(), Privvy: privvyLimit(), Look: lookLimit()}
 	if proCircuitInfo != nil {
 		out.Circuit = proCircuitInfo()
 	}

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 export const REPO = "https://github.com/localplace-dev/localplace";
 export const DL = `${REPO}/releases/latest/download`;
+// The localplace app, for everyone: free until you sign in, then Pro.
+export const APP = "https://localplace-pro.localplace.workers.dev/app";
+export const ACCOUNT = "https://localplace-pro.localplace.workers.dev/account";
 
 export function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(
@@ -93,11 +96,11 @@ export function Footer() {
   return (
     <footer className="foot">
       <div className="wrap foot-inner">
-        <span>localplace · dev tools that keep your work on your machine · open source, MIT</span>
+        <span>localplace · dev tools that keep your work on your machine · open-source core, MIT</span>
         <span className="foot-links">
           <a href="/features/">Features</a>
           <a href={REPO}>Source</a>
-          <a href={`${REPO}/releases`}>Releases</a>
+          <a href={REPO}>Build from source</a>
           <a href="/pro/">Pro</a>
           <a href="/privvy/">privvy</a>
           <a href={`${REPO}/blob/main/SECURITY.md`}>Security</a>

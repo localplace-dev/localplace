@@ -223,7 +223,7 @@ func (s *mcpServer) toolApps(json.RawMessage) (string, error) {
 	}
 	lanes := s.lab.laneList()
 	fmt.Fprintf(&b, "\nLanes (%d", len(lanes))
-	if maxLanes > 0 {
+	if maxLanes := laneLimit(); maxLanes > 0 {
 		fmt.Fprintf(&b, " of %d", maxLanes)
 	}
 	b.WriteString("):\n")
@@ -784,7 +784,7 @@ func (s *mcpServer) toolOpenPrivvy(args json.RawMessage) (string, error) {
 	if len(targets) == 0 {
 		return "", fmt.Errorf("give a target (lane name or port) or targets")
 	}
-	if maxPrivvyAtOnce > 0 && len(targets) > maxPrivvyAtOnce {
+	if maxPrivvyAtOnce := privvyLimit(); maxPrivvyAtOnce > 0 && len(targets) > maxPrivvyAtOnce {
 		return "", fmt.Errorf("the free version opens one app in privvy at a time. localplace Pro opens several at once (every lane side by side): https://localplace.dev/pro/")
 	}
 	path := a.Path

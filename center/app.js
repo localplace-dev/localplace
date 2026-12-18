@@ -169,7 +169,7 @@ function renderCircuit(st) {
     return;
   }
   const parts = [];
-  if (c.locked) parts.push(el("p", { className: "muted", textContent: "Activate your Pro license below to use Circuit." }));
+  if (c.locked) parts.push(el("p", { className: "muted", textContent: "Sign in below to use Circuit (Pro)." }));
   if (!c.configured) {
     parts.push(el("p", { className: "muted", textContent: `Not set up on this machine (${c.machine}). On the machine that will host:` }),
       cmdBox("localplace circuit host"),
@@ -262,7 +262,7 @@ function render(st) {
   $("#get-pro").hidden = st.proActive;
   const signedOut = !st.proActive;
   $("#free-signin").hidden = st.canSignIn || st.proActive;
-  $("#account-link").href = st.accountURL;
+  $("#account-link").href = "https://localplace.dev/#install";
   $("#signin").hidden = !st.canSignIn || !signedOut || signinEmail !== "";
   $("#signin-code").hidden = !st.canSignIn || !signedOut || signinEmail === "";
   $("#signin-msg").hidden = !st.canSignIn || !signedOut || signinEmail === "";
