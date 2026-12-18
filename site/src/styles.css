@@ -483,3 +483,43 @@ h3 { font-weight: 650; }
 /* Header: a glass bar */
 .top { background: rgba(6, 8, 18, 0.55); border-bottom: 1px solid rgba(255, 255, 255, 0.07); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 .top nav .gh { border-radius: 999px; background: rgba(255, 255, 255, 0.06); border-color: var(--glass-line); }
+
+/* ---------- calmer flow: fewer boxes, no outlines ----------
+   Glass is kept for what should stand out (the loop, plans, install, the
+   demo, the video). Lists of features sit open on the sky: icon and text.
+   Space separates sections, not lines. */
+.feature, .step, .loop a, .plan, .pro-cta, .note-box, .also, .dev-note, .eco-card, .wires, .file, .cmd,
+.term, .faq, .install .tab-panel, .node, .tabs, .toggle, .video-frame { border-color: transparent; }
+.feature, .step, .loop a, .plan, .pro-cta, .also, .dev-note, .eco-card, .wires { border-radius: 16px; }
+.install .tab-panel, .faq { border-radius: 16px; }
+.video-frame { border-radius: 18px; padding: 0; }
+.video-frame video { border-radius: 18px; }
+
+/* Feature lists and steps: open, no card */
+.feature, .step {
+  background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  padding: 8px 4px;
+}
+.feature:hover { background: none; border-color: transparent; }
+.feature .icon { color: #b9cdff; }
+.grid { gap: 28px 36px; }
+.step { padding: 4px 0; }
+.step-head { margin-bottom: 10px; }
+
+/* Tags: plain text, not bubbles */
+.eyebrow { padding: 0; background: none; border: 0; color: #b9cdff; letter-spacing: .16em; }
+.who-chip, .jump a.who-chip { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 2px 4px; color: var(--muted); }
+.who-chip + .who-chip::before { content: "·"; margin-right: 10px; color: rgba(214, 222, 240, .35); }
+.jump a.who-chip { color: var(--fg); }
+.jump a.who-chip:hover { color: var(--accent); }
+.node { background: rgba(255, 255, 255, 0.05); }
+
+/* No rule lines: header, FAQ, verify note */
+.top { border-bottom-color: transparent; }
+.faq details { border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.faq details:last-child { border-bottom: 0; }
+.verify { border-top: 0; }
+.compare th, .compare td { border-bottom-color: rgba(255, 255, 255, 0.05); }
+
+/* Let sections breathe into each other */
+.section { padding-top: 88px; padding-bottom: 40px; }
