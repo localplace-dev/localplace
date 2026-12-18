@@ -129,6 +129,7 @@ Commands:
   localplace forget <id|all>    unpair one device, or everything
   localplace mcp                MCP server for AI coding agents (below)
   localplace savings            what localplace did for your agent (kept on this computer)
+  localplace checks             run your project's checks on this computer (local CI, below)
 ```
 
 **From your AI agent (MCP).** `localplace mcp` is a Model Context Protocol server, so a coding
@@ -155,6 +156,7 @@ Other agents: run `localplace mcp` as a stdio MCP server. Tools:
 | `act` | Use a page like a person in a hidden clean privvy window: click, type, press, scroll, wait. Returns each step's result, where the page ended up, its text, problems and a screenshot. What was typed never comes back (privvy 0.1.7+) |
 | `look_diff` | The same page in two lanes: one image with every changed pixel in red, how much changed and where |
 | `lane_watch` | Re-run tests after every change to a lane's files; the agent hears when they start failing or pass again |
+| `lane_checks` | Run the project's checks (`.localplace/checks`) in a lane on this computer; the All lanes tab shows whether they passed on the lane's current commit |
 | `lane_ci` | GitHub's checks for a lane's branch, read with your `gh` (never pushes) |
 | `brief` / `decide` | The whole project in ~2K tokens for a fresh session; decisions recorded in `.localplace/decisions.md` in your repo |
 | `open_privvy` | Open lanes in clean privvy windows for you to look at (Pro: several at once, e.g. every lane side by side) |
@@ -177,6 +179,21 @@ never see your server output, commands, files or other lanes, and can't run anyt
 Free: your own phone. Pro: as many people as you like. Company plans: people on your plan can join a
 lane from anywhere, end to end, with `localplace join <code>` (the code is in the lane's Invite): it opens
 the lane in privvy through Scatter, the relay sees only sealed pieces, and only that lane is reachable.
+
+**Local checks (local CI).** List your checks in `.localplace/checks`, one per line:
+
+```
+test: npm test
+lint: npm run lint
+```
+
+`localplace checks init` writes one from what your project already has (package.json scripts, go.mod,
+Cargo.toml, pytest). `localplace checks` runs them on this computer, with `CI=true`. A run belongs to one
+commit: in privvy's All lanes tab a lane shows its checks as passed only while it's still on the commit they
+passed on, and the merge commit lists what passed. **Open a pull request** there (or run
+`localplace checks -post` on a pushed commit) and the result is posted to GitHub with your `gh` as the
+commit status `localplace/checks`, which a team can require in branch protection. It's reported by
+the author's computer, not run by GitHub: trust it the way you trust that person's commits.
 
 `localplace savings` shows what localplace did for your agent: commands run and pages checked
 inside one call, and how much output it read so the agent didn't have to. Nothing leaves this

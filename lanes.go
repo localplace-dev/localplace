@@ -70,6 +70,7 @@ type lane struct {
 	teamLink  string             // the team relay link while it's open (Pro, Company)
 	joinCode  string             // the end-to-end join code while it's open (Pro, Company)
 	merged    string             // set once the person merged it or opened a PR (merge.go)
+	checks    *checkRun          // the last run of the project's checks (checks.go)
 	seq       int
 	started   time.Time
 	exited    chan struct{}

@@ -87,7 +87,9 @@ func TestCompareAndMerge(t *testing.T) {
 
 	// The tab comes first, and the pages load.
 	_, st := get("/ws/state")
-	var state struct{ Tabs []struct{ Name, URL, Panel string } }
+	var state struct {
+		Tabs []struct{ Name, URL, Panel string }
+	}
 	json.Unmarshal([]byte(st), &state)
 	if len(state.Tabs) != 3 || state.Tabs[0].Name != compareTab || state.Tabs[0].Panel == "" {
 		t.Fatalf("All lanes should be the first tab: %s", st)

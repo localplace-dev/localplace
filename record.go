@@ -31,7 +31,7 @@ type iteration struct {
 
 // Kinds that are tests (the rest are words and decisions).
 func isTest(kind string) bool {
-	return kind == "run" || kind == "look" || kind == "check" || kind == "ci" || kind == "act"
+	return kind == "run" || kind == "look" || kind == "check" || kind == "ci" || kind == "act" || kind == "checks"
 }
 
 const maxShots = 20 // screenshots kept per lane

@@ -104,6 +104,9 @@ func mergeConflicts(repo, target, branch string) string {
 func (l *lane) mergeMessage() (title, body string) {
 	title = fmt.Sprintf("Merge lane %s (%s)", l.Name, l.Branch)
 	body = "Picked and merged in the privvy workspace.\n"
+	if s := l.checksMessage(); s != "" {
+		body += "\n" + s
+	}
 	if s := l.commitSummary(); s != "" {
 		body += "\n" + s
 	}
@@ -169,6 +172,13 @@ func (b *lab) pullRequest(l *lane) (string, error) {
 	}
 	url := lastLine(out, nil)
 	done := "pull request opened: " + url
+	if run := l.currentRun(); run != nil {
+		if err := postStatus(l.repo, run); err != nil {
+			done += " (" + err.Error() + ")"
+		} else {
+			done += " with local checks as " + checksContext
+		}
+	}
 	l.mu.Lock()
 	l.merged = done
 	l.mu.Unlock()
@@ -213,6 +223,7 @@ type compareLane struct {
 	Tests   map[string]cell `json:"tests"`
 	Shot    int             `json:"shot"` // latest screenshot step, 0 if none
 	Port    int             `json:"port"`
+	Checks  checksState     `json:"checks"`
 }
 
 type cell struct {
@@ -228,7 +239,7 @@ func (w *workspace) compareData(rw http.ResponseWriter) {
 	for _, l := range w.lab.laneList() {
 		rec := l.record()
 		c := compareLane{mergeState: l.mergeCheck(), Running: l.running(), Change: l.diffSize(), Verdict: l.verdict(),
-			Tally: tallyText(l.tally()), Tests: map[string]cell{}, Notes: []string{}, Port: l.Port}
+			Tally: tallyText(l.tally()), Tests: map[string]cell{}, Notes: []string{}, Port: l.Port, Checks: l.checksState()}
 		for _, it := range latest(rec) {
 			k := it.Kind + " " + it.What
 			c.Tests[k] = cell{OK: it.OK, Detail: clip(it.Detail, 200), When: it.When.UnixMilli()}
@@ -296,6 +307,21 @@ func (w *workspace) compareAct(rw http.ResponseWriter, r *http.Request) {
 		done, err = w.lab.merge(l)
 	case "pr":
 		done, err = w.lab.pullRequest(l)
+	case "checks":
+		if st := l.checksState(); st.Running {
+			err = fmt.Errorf("they're already running")
+		} else if _, e := readChecks(l.checkDir()); e != nil {
+			err = e
+		} else if !st.Has {
+			err = fmt.Errorf("this lane has no %s file. Run \"localplace checks init\" in your project, or ask the agent to suggest one", checksFile)
+		} else {
+			go func() {
+				if run, err := l.runChecks(); err == nil {
+					w.lab.tellEvent(fmt.Sprintf("the user ran lane %s's checks: %s", l.Name, run.summary()))
+				}
+			}()
+			done = "checks started on " + l.Name
+		}
 	default:
 		http.Error(rw, "unknown action", http.StatusBadRequest)
 		return
@@ -391,6 +417,7 @@ function row(k,f){var tr=el('tr');tr.append(el('td','k',k));d.lanes.forEach(func
 sec('Where it stands');
 row('branch',function(td,l){td.textContent=l.branch||'(no branch)';if(!l.running)td.append(el('small','','stopped'))});
 row('tests',function(td,l){if(l.pass+l.fail===0){td.append(el('span','c-none','not tested'))}else if(l.fail){td.append(el('span','c-bad',l.fail+' failing'));td.append(el('small','',l.pass+' passing'))}else{td.append(el('span','c-ok',l.pass+' passing'))}});
+row('local checks',function(td,l){var c=l.checks;if(!c.has&&c.summary==='not run'){td.append(el('span','c-none','no checks file'));return}td.append(el('span',c.running?'c-none':c.passed?'c-ok':c.current?'c-bad':'c-none',c.running?'running…':c.passed?'passed':c.current?'failing':'not run on this code'));td.append(el('small','',c.summary+(c.sha?' · '+c.sha:'')))});
 row('changes',function(td,l){td.textContent=l.change||'—';if(l.ahead)td.append(el('small','',l.ahead+(l.ahead===1?' commit':' commits')+' ahead of '+(l.target||'base')))});
 row('your call',function(td,l){if(l.verdict)td.append(el('span',l.verdict==='picked'?'c-ok':'c-bad',l.verdict==='picked'?'picked':'needs work'));else td.append(el('span','c-none','—'));if(l.tally)td.append(el('small','',l.tally));if(l.merged)td.append(el('small','done',l.merged))});
 if(d.rows.length){sec('Every test, side by side');d.rows.forEach(function(k){row(k,function(td,l){var c=l.tests[k];if(!c){td.append(el('span','c-none','—'));return}td.append(el('span',c.ok?'c-ok':'c-bad',c.ok?'✓':'✗'));var s=el('small','',(c.detail?c.detail+' · ':'')+ago(c.when));td.append(s)})})}
@@ -399,12 +426,14 @@ row('notes',function(td,l){if(!l.notes.length){td.append(el('span','c-none','—
 row('last look',function(td,l){if(!l.shot){td.append(el('span','c-none','no screenshot yet'));return}var i=el('img');i.alt='Latest screenshot of '+l.lane;i.src='/ws/panel/'+encodeURIComponent(l.lane)+'/shot/'+l.shot+q;td.append(i)})}
 function cards(d){var box=$('cards');box.textContent='';var tg=d.lanes.map(function(l){return l.target}).filter(Boolean);$('into').textContent=tg.length?'Into '+tg[0]+', the branch your main checkout is on':'';
 if(!d.lanes.length){box.append(el('p','muted small','No lanes yet.'));return}
+if(/^Running .*checks/.test($('said').textContent)&&!d.lanes.some(function(l){return l.checks.running}))$('said').textContent='';
 d.lanes.forEach(function(l){var c=el('div','card');var h=el('div','row');h.append(el('b','',l.lane));
 var st=el('span','pill '+(l.fail?'bad':l.pass?'ok':''),l.pass+l.fail===0?'not tested':l.fail?l.fail+' failing':l.pass+' passing');h.append(st);c.append(h);
 c.append(el('p','small muted',(l.branch||'no branch')+(l.change?' · '+l.change:'')));
+if(l.checks.has||l.checks.summary!=='not run'){var cl=el('p','small '+(l.checks.passed?'done':l.checks.current&&!l.checks.running?'err':'muted'),'Local checks: '+l.checks.summary+(l.checks.sha?' on '+l.checks.sha:''));c.append(cl)}
 if(l.merged){c.append(el('p','small done',l.merged));box.append(c);return}
 if(!l.canMerge&&!l.canPR){c.append(el('p','small muted',l.why));box.append(c);return}
-var warn=[];if(l.fail)warn.push(l.fail+' failing');if(l.pass+l.fail===0)warn.push('not tested');if(l.verdict==='needs work')warn.push('marked needs work');
+var warn=[];if(l.fail)warn.push(l.fail+' failing');if(l.pass+l.fail===0)warn.push('not tested');if(l.verdict==='needs work')warn.push('marked needs work');if(l.checks.has&&!l.checks.current&&!l.checks.running)warn.push('local checks not run on this commit');
 if(warn.length)c.append(el('p','small err','Heads up: '+warn.join(', ')+'.'));
 if(l.why)c.append(el('p','small muted',l.why));
 var a=el('div','actions');
@@ -412,6 +441,7 @@ function btn(action,label){var key=action+':'+l.lane;var b=el('button',armed===k
 b.onclick=function(){if(busy)return;if(armed!==key){armed=key;last='';tick();return}busy=true;b.disabled=true;$('said').textContent=action==='merge'?'Merging…':'Pushing and opening the pull request…';
 fetch('/ws/compare/act'+q,{method:'POST',headers:{'Content-Type':'application/json','X-Localplace':'1'},body:JSON.stringify({action:action,lane:l.lane})}).then(function(r){return r.json()}).then(function(res){busy=false;armed='';last='';
 var s=$('said');s.className='small '+(res.error?'err':'done');s.textContent=res.error?'Not merged: '+res.error:'Done: '+res.done+'. The agent hears it on its next step.';tick()},function(){busy=false;armed='';$('said').textContent='Couldn\'t reach localplace.'})};return b}
+if(l.checks.has&&!l.checks.running&&!l.checks.passed){var rc=el('button','','Run checks');rc.type='button';rc.onclick=function(){if(busy)return;busy=true;$('said').className='small';$('said').textContent='Running '+l.lane+'\'s checks on this computer. Results show above when they finish.';fetch('/ws/compare/act'+q,{method:'POST',headers:{'Content-Type':'application/json','X-Localplace':'1'},body:JSON.stringify({action:'checks',lane:l.lane})}).then(function(r){return r.json()}).then(function(res){busy=false;last='';if(res.error){$('said').className='small err';$('said').textContent=res.error}tick()},function(){busy=false})};a.append(rc)}
 if(l.canMerge)a.append(btn('merge','Merge this one'));if(l.canPR)a.append(btn('pr','Open a pull request'));c.append(a);
 if(armed&&armed.split(':')[1]===l.lane){var x=el('button','','Cancel');x.type='button';x.onclick=function(){armed='';last='';tick()};a.append(x)}
 box.append(c)})}
