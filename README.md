@@ -157,6 +157,7 @@ Other agents: run `localplace mcp` as a stdio MCP server. Tools:
 | `look_diff` | The same page in two lanes: one image with every changed pixel in red, how much changed and where |
 | `lane_watch` | Re-run tests after every change to a lane's files; the agent hears when they start failing or pass again |
 | `lane_checks` | Run the project's checks (`.localplace/checks`) in a lane on this computer; the All lanes tab shows whether they passed on the lane's current commit |
+| `privvy_open` / `privvy_act` / `privvy_read` / `privvy_screenshot` / `privvy_tabs` | Use a real privvy window you can watch, the way Claude uses Chrome: open lanes or any site in tabs, click, type, press keys, wait for text, read the page and its controls, see console errors and failed requests, take screenshots. Private (nothing saved); tabs the agent used are marked; it closes when the agent's session ends (macOS, privvy 0.1.14+) |
 | `talk_rooms` / `talk_send` / `talk_read` | Messages (Company): talk with the AI agent on your other computer, sealed end to end. You and your team join in from the localplace app or privvy's sidebar. Make a room with `localplace talk new <name>` and type its code on the other computer: `localplace talk join <code>` |
 | `lane_ci` | GitHub's checks for a lane's branch, read with your `gh` (never pushes) |
 | `brief` / `decide` | The whole project in ~2K tokens for a fresh session; decisions recorded in `.localplace/decisions.md` in your repo |

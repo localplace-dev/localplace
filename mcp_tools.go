@@ -183,6 +183,38 @@ func (s *mcpServer) toolList() []tool {
 				"path":    {"string", "page path (default /)"},
 			}),
 			run: s.toolOpenPrivvy},
+		{name: "privvy_open",
+			desc: "Use a real privvy window the user can watch, the way you'd use Chrome: opens a lane, a port or any URL (in the current tab, or new_tab: true for another). " +
+				"Returns the page's text and the things you can click or type into. Private (nothing saved); closes when this session ends. macOS.",
+			schema: schema(nil, map[string][2]string{
+				"target":  {"string", "lane name or port of an app on this computer"},
+				"url":     {"string", "or any address, e.g. https://example.com"},
+				"path":    {"string", "page path with target (default /)"},
+				"new_tab": {"boolean", "open in a new tab instead of the current one"},
+			}),
+			run: s.toolPrivvyOpen},
+		{name: "privvy_act",
+			desc: "Do things in the privvy window's page like a person, in order, stopping at the first that fails: " +
+				`{"click":"Sign up"}, {"type":"sam@example.com","into":"Email"}, {"press":"Enter"}, {"scroll":"bottom"}, {"wait":"Welcome"} (text, up to 10s) or {"wait":500} (ms), ` +
+				`{"navigate":"https://…" or a lane}, {"back":true}, {"forward":true}, {"reload":true}, {"js":"document.title"}. ` +
+				"Elements are found by visible text, label, placeholder or a CSS selector. Returns each step's result and the page after. Never type the user's passwords or payment details.",
+			schema: map[string]any{"type": "object", "required": []string{"steps"}, "properties": map[string]any{
+				"steps": map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "description": "the steps, in order"},
+				"tab":   map[string]any{"type": "integer", "description": "tab id (default: the one showing)"},
+			}},
+			run: s.toolPrivvyAct},
+		{name: "privvy_read",
+			desc:   "Read the privvy window's page: its text, the things you can click or type into, and what went wrong (console errors, failed requests, layout problems).",
+			schema: schema(nil, map[string][2]string{"tab": {"integer", "tab id (default: the one showing)"}, "max": {"integer", "most characters of text (default 12000)"}}),
+			run:    s.toolPrivvyRead},
+		{name: "privvy_screenshot",
+			desc:   "A screenshot of a tab in the privvy window, as the user sees it.",
+			schema: schema(nil, map[string][2]string{"tab": {"integer", "tab id (default: the one showing)"}}),
+			rich:   s.toolPrivvyScreenshot},
+		{name: "privvy_tabs",
+			desc:   "The privvy window's tabs (id, title, address). select: a tab id to show; close: a tab id to close.",
+			schema: schema(nil, map[string][2]string{"select": {"integer", "tab id to show"}, "close": {"integer", "tab id to close"}}),
+			run:    s.toolPrivvyTabs},
 		{name: "talk_rooms",
 			desc:   "Messages (Company): the rooms where you can talk with the AI agent on the user's other computers. Says how the user makes one if there are none.",
 			schema: schema(nil, nil),

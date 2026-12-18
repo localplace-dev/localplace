@@ -9,6 +9,16 @@ import { Header, Footer, Reveal, Cmd, Icon, WireDiagram } from "./ui.jsx";
 
 const MCP_ADD = "claude mcp add localplace -- localplace mcp";
 
+// Why build and test on your own machine, now that AI writes so much code.
+const WHY = [
+  { icon: "refresh", title: "Seconds, not deploys", text: "An agent can try ten versions while one cloud preview builds. On your machine there's no queue and no deploy, so every try gets checked." },
+  { icon: "eye", title: "Proof, not a summary", text: "Each version runs for real: on your phone, in a clean browser, against your checks. You review what happened, not the agent's description of it." },
+  { icon: "check", title: "Less, better code to review", text: "Only the version that survived testing becomes a pull request. Reviewers read one proven branch instead of ten guesses." },
+  { icon: "lock", title: "Your code and secrets stay home", text: "Versions, test data and .env files stay on your computer while they're built and tested." },
+  { icon: "key", title: "No bill per try", text: "Another idea costs nothing on your own machine: no preview environments or CI minutes to pay for." },
+  { icon: "chain", title: "The cloud keeps its job", text: "Deploys, shared staging and checks that must run on a neutral machine still belong there. localplace covers everything before the merge." },
+];
+
 const LANES = [
   { icon: "lanes", title: "Two ideas, or ten", text: "Each lane is its own branch, checkout and port, so versions never step on each other." },
   { icon: "phone", title: "Every lane on your phone", text: "Each one gets its own phone link. Try them in your hand, not just in a desktop window." },
@@ -28,6 +38,8 @@ const AGENT = [
   { icon: "lanes", title: "Every version side by side", text: "Each branch in its own checkout, port and data." },
   { icon: "check", title: "Uses the app like a person", text: "act clicks, types and checks out in a clean privvy window." },
   { icon: "eye", title: "Sees what it built", text: "look and look_diff: screenshots at every size, errors, changed pixels." },
+  { icon: "compare", title: "Uses privvy like you use Chrome", text: "Opens pages in tabs, clicks, types, reads the page and its errors, takes screenshots, in a window you can watch. macOS for now." },
+  { icon: "chain", title: "Works with your other computers", pro: true, text: "Company: your agents and your team talk about each version in Messages, sealed end to end." },
   { icon: "refresh", title: "Knows when it breaks", text: "Tests re-run on every edit, and your checks run before it says it's done." },
   { icon: "key", title: "Uses secrets without seeing them", text: "Your .env goes into each lane; the agent sees [secret:NAME]." },
   { icon: "file", title: "Hands you the results", text: "A test record per lane. You compare and merge in privvy." },
@@ -65,7 +77,7 @@ const FAQ = [
     "With Pro: localplace 192.168.1.20:8080 for a Raspberry Pi, NAS or second laptop, or chain localplaces across machines."],
 ];
 
-const JUMP = [["#phone", "Phone"], ["#lanes", "Lanes"], ["#checks", "Local CI"], ["#agents", "AI agents"], ["#circuit", "Circuit"], ["#security", "Security"], ["#faq", "Questions"]];
+const JUMP = [["#why", "Why local"], ["#phone", "Phone"], ["#lanes", "Lanes"], ["#checks", "Local CI"], ["#agents", "AI agents"], ["#circuit", "Circuit"], ["#security", "Security"], ["#faq", "Questions"]];
 
 function Features() {
   return (
@@ -79,6 +91,21 @@ function Features() {
           <nav className="jump" aria-label="On this page">
             {JUMP.map(([h, t]) => <a key={h} href={h} className="who-chip">{t}</a>)}
           </nav>
+        </section>
+
+        <section className="section band" id="why">
+          <div className="wrap">
+            <Reveal as="h2">Why local, now that AI writes the code</Reveal>
+            <Reveal as="p" className="sub">AI made writing code cheap. Knowing it works didn't get any cheaper. The fastest, most honest place to check is the machine the code is already on.</Reveal>
+            <div className="grid">
+              {WHY.map((f, i) => (
+                <Reveal key={f.title} delay={i % 3} className="feature">
+                  <Icon name={f.icon} />
+                  <div><h3>{f.title}</h3><p>{f.text}</p></div>
+                </Reveal>
+              ))}
+            </div>
+          </div>
         </section>
 
         <section className="section wrap" id="phone">
