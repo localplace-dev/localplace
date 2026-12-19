@@ -3,12 +3,16 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
 // verify: tests + look + commit + stop in one call; nothing that failed is committed.
 func TestVerify(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh")
+	}
 	repo := t.TempDir()
 	run(t, repo, "git", "init", "-q", "-b", "main")
 	os.WriteFile(filepath.Join(repo, "index.html"), []byte("<!doctype html><title>Shop</title><h1>Shop</h1>"), 0o644)
