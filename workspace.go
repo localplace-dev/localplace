@@ -86,6 +86,8 @@ type dashLane struct {
 	Phone   string           `json:"phone"`   // QR (SVG) that pairs a phone with this version
 	Project string           `json:"project"` // the project folder's name
 	Root    string           `json:"root"`    // the project folder: where its decisions are kept
+	Proof   *proof           `json:"proof"`   // with a ready version: tests, files, risk, rules
+	Reviews []review         `json:"reviews"` // other agents' reviews of it
 }
 
 func (w *workspace) dash(rw http.ResponseWriter) {
@@ -106,6 +108,13 @@ func (w *workspace) dashLanes() []dashLane {
 			Testers: len(l.testers()), Tally: tallyText(l.tally()),
 			Panel: fmt.Sprintf("http://%s/ws/panel/%s?t=%s", w.ln.Addr(), l.Name, w.token),
 			Ready: l.readyNow(), Verdict: l.verdict(), Project: filepath.Base(l.root()), Root: l.root()}
+		if d.Ready != nil {
+			d.Proof = l.proofNow()
+			d.Reviews = loadReviews(versionID(l.root(), l.Name))
+			if d.Proof.Shot > 0 {
+				d.Ready.Shot = fmt.Sprintf("http://%s/ws/panel/%s/shot/%d?t=%s", w.ln.Addr(), l.Name, d.Proof.Shot, w.token)
+			}
+		}
 		if l.inviteLink() != "" {
 			d.Phone = fmt.Sprintf("http://%s/ws/panel/%s/invite.svg?t=%s", w.ln.Addr(), l.Name, w.token)
 		}

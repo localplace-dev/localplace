@@ -242,6 +242,7 @@ function render(st) {
   renderNav(st);
   renderInbox(st);
   renderConnect(st);
+  renderRules(st);
   lastState = st;
   renderAsk(st);
   renderCircuit(st);
@@ -496,17 +497,63 @@ function tryCard(l, st) {
       el("p", { className: "muted small", textContent: "Scan with your phone's camera (same Wi-Fi) to try it there. Votes from phones show on this card; the pick is yours, here." })));
   }
 
-  decideRow(card, l.key, (action, text) => act("/api/lane-act", { port: l.port, act: action, text }));
+  proofBlock(card, l.key, l.proof, l.ready.shot, l.reviews);
+  decideRow(card, l.key, l.project, (action, text, rule) => act("/api/lane-act", { port: l.port, act: action, text, on: rule }));
   return card;
 }
 
+// What comes with a version: risk first, then the screenshot, tests,
+// files, how it meets your rules, and other agents' reviews.
+const shotBig = new Set();
+function proofBlock(card, key, p, shot, reviews) {
+  if (!p) return;
+  if ((p.risk || []).length) {
+    card.querySelector(".try-top").after(el("p", { className: "try-risk", textContent: "Look closer: touches " + p.risk.join(", ") }));
+  }
+  const wrap = el("div", { className: "proof" });
+  if (shot) {
+    const img = el("img", { className: "proof-shot" + (shotBig.has(key) ? " big" : ""), src: shot, alt: "What the agent saw last" });
+    img.title = "Click to enlarge";
+    img.onclick = () => { shotBig.has(key) ? shotBig.delete(key) : shotBig.add(key); img.classList.toggle("big"); };
+    wrap.append(img);
+  }
+  const facts = el("div", { className: "proof-facts" });
+  const tests = p.tests || [];
+  if (tests.length) {
+    facts.append(el("ul", { className: "proof-tests" }, ...tests.map((t) => el("li", { className: t.ok ? "ok" : "bad" },
+      el("span", { className: "mark", textContent: t.ok ? "✓" : "✗" }), `${t.kind}: ${t.what}`))));
+  } else facts.append(el("p", { className: "muted small", textContent: "No tests recorded for this version." }));
+  const files = p.files || [];
+  if (files.length) {
+    const d = el("details", { className: "proof-files" }, el("summary", { textContent: `${files.length} file${files.length > 1 ? "s" : ""} changed` }));
+    d.append(el("ul", {}, ...files.map((f) => el("li", { textContent: f }))));
+    facts.append(d);
+  }
+  const rules = p.rules || [];
+  if (rules.length) {
+    const d = el("details", { className: "proof-rules" }, el("summary", { textContent: `How it meets your rules (${rules.length}${p.ruleOf ? " of " + p.ruleOf : ""})` }));
+    d.append(el("ul", {}, ...rules.map((r) => el("li", { textContent: r }))));
+    facts.append(d);
+  } else if (p.ruleOf) {
+    facts.append(el("p", { className: "try-risk small", textContent: `The agent didn't say how it meets your ${p.ruleOf} rule${p.ruleOf > 1 ? "s" : ""}.` }));
+  }
+  wrap.append(facts);
+  card.append(wrap);
+  for (const r of reviews || []) {
+    card.append(el("p", { className: "review " + (r.verdict === "good" ? "ok" : "bad") },
+      el("b", { textContent: `${r.by}: ${r.verdict === "good" ? "looks good" : "concern"}` }), ` · ${r.notes}`));
+  }
+}
+
 // The why box and Pick / Needs work, the same on every card.
-function decideRow(card, key, send) {
+function decideRow(card, key, project, send) {
   const why = el("textarea", { className: "try-why", rows: 1, maxLength: 500, placeholder: "Why? (optional, your agent reads it)" });
   why.value = whyDrafts.get(key) || "";
   why.oninput = () => whyDrafts.set(key, why.value);
+  const ruleBox = el("input", { type: "checkbox" });
+  const rule = el("label", { className: "try-rule small muted" }, ruleBox, ` Make my reason a rule for ${project}`);
   const decide = async (action) => {
-    await send(action, why.value.trim());
+    await send(action, why.value.trim(), ruleBox.checked && !!why.value.trim());
     whyDrafts.delete(key);
   };
   const pick = el("button", { type: "button", className: "pick", textContent: "Pick this one" });
@@ -516,7 +563,7 @@ function decideRow(card, key, send) {
     if (!why.value.trim()) { why.focus(); why.placeholder = "What needs work? Your agent gets this."; return; }
     decide("needs-work");
   };
-  card.append(why, el("div", { className: "try-row" }, el("span", { className: "gap" }), nope, pick));
+  card.append(why, rule, el("div", { className: "try-row" }, el("span", { className: "gap" }), nope, pick));
 }
 
 // A version kept after its agent session ended: the app starts it to try.
@@ -565,7 +612,8 @@ function savedCard(v, st) {
     d.append(el("ul", { className: "dec-list" }, ...v.notes.map((n) => el("li", { textContent: n }))));
     card.append(d);
   }
-  decideRow(card, key, (action, text) => act("/api/version-act", { id: v.id, act: action, text }));
+  proofBlock(card, key, v.proof, v.hasShot ? "/api/version-shot?id=" + encodeURIComponent(v.id) : "", v.reviews);
+  decideRow(card, key, v.project, (action, text, rule) => act("/api/version-act", { id: v.id, act: action, text, on: rule }));
   return card;
 }
 
@@ -573,7 +621,8 @@ function renderInbox(st) {
   const lanes = allLanes(st);
   const ready = lanes.filter((l) => l.ready).map((l) => ({ live: l, when: l.ready.when }))
     .concat((st.saved || []).map((v) => ({ saved: v, when: v.ready.when })))
-    .sort((a, b) => b.when - a.when);
+    .map((r) => ({ ...r, risk: (((r.live || r.saved).proof || {}).risk || []).length }))
+    .sort((a, b) => (b.risk > 0) - (a.risk > 0) || b.when - a.when); // what touches payments, sign-in, data… first
   const working = lanes.filter((l) => !l.ready && !l.verdict);
   const n = ready.length;
   $("#inbox-count").hidden = !n;
@@ -583,7 +632,7 @@ function renderInbox(st) {
   // Typing a reason never loses to a redraw.
   const box = $("#inbox-list");
   if (box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;
-  const sig = JSON.stringify([(st.connect || []).map((t) => t.connected), ready.map((r) => r.saved ? r.saved : [r.live.key, r.live.ready, r.live.pass, r.live.fail, r.live.change, r.live.phone, r.live.tally]), working.map((l) => [l.key, l.steps, l.pass, l.fail]), st.decisions, st.hasPrivvy, [...qrOpen]]);
+  const sig = JSON.stringify([(st.connect || []).map((t) => t.connected), ready.map((r) => r.saved ? r.saved : [r.live.key, r.live.ready, r.live.pass, r.live.fail, r.live.change, r.live.phone, r.live.tally, r.live.proof, r.live.reviews]), working.map((l) => [l.key, l.steps, l.pass, l.fail]), st.decisions, st.hasPrivvy, [...qrOpen]]);
   if (sig === inboxSig) return;
   inboxSig = sig;
 
@@ -616,6 +665,48 @@ function renderInbox(st) {
     el("ul", { className: "dec-list" }, ...d.lines.map((t) => el("li", { className: /: Picked:|^\d{4}-\d\d-\d\d: Picked/.test(t) ? "ok" : /Needs work:/.test(t) ? "bad" : "", textContent: t }))),
   ]));
 }
+
+// Your rules, per project, and the ones agents suggested.
+let rulesSig = "";
+function renderRules(st) {
+  const sig = JSON.stringify([st.rules, st.suggested]);
+  if (sig === rulesSig) return;
+  rulesSig = sig;
+  const box = $("#rules-list");
+  const parts = [];
+  for (const sg of st.suggested || []) {
+    const yes = el("button", { type: "button", className: "small", textContent: "Make it a rule" });
+    yes.onclick = () => act("/api/rule-answer", { id: sg.id, on: true });
+    const no = el("button", { type: "button", className: "ghost small", textContent: "Dismiss" });
+    no.onclick = () => act("/api/rule-answer", { id: sg.id, on: false });
+    const name = (sg.root || "").split(/[\\/]/).filter(Boolean).pop();
+    parts.push(el("div", { className: "suggest" }, el("div", {}, el("b", { textContent: `${sg.by} suggests, for ${name}: ` }), sg.text,
+      el("div", { className: "muted small", textContent: "Why: " + sg.why })), el("div", { className: "ask-acts" }, yes, no)));
+  }
+  for (const p of st.rules || []) {
+    if (!(p.rules || []).length) continue;
+    parts.push(el("p", { className: "dec-h", textContent: p.project, title: p.root }));
+    parts.push(el("ul", { className: "rule-list" }, ...p.rules.map((r) => {
+      const x = el("button", { type: "button", className: "ghost small", textContent: "Remove", title: "Remove this rule" });
+      x.onclick = () => act("/api/rule-remove", { root: p.root, text: r });
+      return el("li", {}, el("span", { textContent: r }), x);
+    })));
+  }
+  if (!parts.length) parts.push(el("p", { className: "muted small", textContent: "No rules yet. Add one below, or tick “Make my reason a rule” when you send a version back. Agents check every version against them." }));
+  box.replaceChildren(...parts);
+  const sel = $("#rule-project");
+  const was = sel.value;
+  sel.replaceChildren(...(st.rules || []).map((p) => el("option", { value: p.root, textContent: p.project })));
+  if ([...sel.options].some((o) => o.value === was)) sel.value = was;
+  $("#rule-form").hidden = !(st.rules || []).length;
+}
+$("#rule-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("#rule-text").value.trim();
+  if (!text) return;
+  await act("/api/rule-add", { root: $("#rule-project").value, text });
+  if ($("#error").hidden) $("#rule-text").value = "";
+});
 
 // Your AI agents: which have localplace, and a button for the rest.
 function renderConnect(st) {

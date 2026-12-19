@@ -50,10 +50,10 @@ func TestInboxReadyAndDecide(t *testing.T) {
 	if l == nil || l.Ready == nil || l.Ready.Summary != "Pricing cards get more room on desktop" || l.Ready.Try == "" {
 		t.Fatalf("inbox entry: %+v", l)
 	}
-	if err := laneAct(l.Port, "merge", ""); err == nil {
+	if err := laneAct(l.Port, "merge", "", false); err == nil {
 		t.Fatal("only pick and needs-work")
 	}
-	if err := laneAct(l.Port, "needs-work", "cards still wrap at 1280px"); err != nil {
+	if err := laneAct(l.Port, "needs-work", "cards still wrap at 1280px", true); err != nil {
 		t.Fatal(err)
 	}
 	if l = find(); l.Ready != nil || l.Verdict != "needs work" {

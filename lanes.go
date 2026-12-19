@@ -77,31 +77,32 @@ type laneOptions struct {
 
 type lane struct {
 	laneOptions
-	workdir   string
-	worktree  string // created by us; removed on stop
-	repo      string
-	base      string // commit the lane started from (for lane_diff)
-	cmd       *exec.Cmd
-	logs      *ringBuf
-	share     *share
-	kept      string // checkout left in place because it had uncommitted changes
-	mu        sync.Mutex
-	lastRun   *runResult
-	rec       []iteration // test record: memory only (record.go)
-	shots     map[int][]byte
-	env       []string           // from EnvFile, added to the lane's processes
-	watchStop func()             // lane_watch, while on
-	secrets   map[string]string  // value -> name: hidden in everything the agent gets
-	people    map[string]*tester // co-testers by device id (cotest.go)
-	teamLink  string             // the team relay link while it's open (Pro, Company)
-	joinCode  string             // the end-to-end join code while it's open (Pro, Company)
-	merged    string             // set once the person merged it or opened a PR (merge.go)
-	checks    *checkRun          // the last run of the project's checks (checks.go)
-	ask       string             // the ask this version answers (asks.go), from lane_ready
-	seq       int
-	started   time.Time
-	exited    chan struct{}
-	exitErr   error
+	workdir    string
+	worktree   string // created by us; removed on stop
+	repo       string
+	base       string // commit the lane started from (for lane_diff)
+	cmd        *exec.Cmd
+	logs       *ringBuf
+	share      *share
+	kept       string // checkout left in place because it had uncommitted changes
+	mu         sync.Mutex
+	lastRun    *runResult
+	rec        []iteration // test record: memory only (record.go)
+	shots      map[int][]byte
+	env        []string           // from EnvFile, added to the lane's processes
+	watchStop  func()             // lane_watch, while on
+	secrets    map[string]string  // value -> name: hidden in everything the agent gets
+	people     map[string]*tester // co-testers by device id (cotest.go)
+	teamLink   string             // the team relay link while it's open (Pro, Company)
+	joinCode   string             // the end-to-end join code while it's open (Pro, Company)
+	merged     string             // set once the person merged it or opened a PR (merge.go)
+	checks     *checkRun          // the last run of the project's checks (checks.go)
+	ask        string             // the ask this version answers (asks.go), from lane_ready
+	ruleChecks []string           // how the agent says it meets the project's rules (lane_ready)
+	seq        int
+	started    time.Time
+	exited     chan struct{}
+	exitErr    error
 }
 
 // lab is everything an MCP session started: lanes, and shares of apps the

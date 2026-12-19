@@ -40,13 +40,14 @@ type rpcError struct {
 }
 
 type mcpServer struct {
-	out   io.Writer
-	wmu   sync.Mutex
-	lab   *lab
-	tools []tool
-	meter *meter
-	talk  *talkWatch
-	asks  askWatch // asks from the app this session has heard
+	out    io.Writer
+	wmu    sync.Mutex
+	lab    *lab
+	tools  []tool
+	meter  *meter
+	talk   *talkWatch
+	asks   askWatch // asks from the app this session has heard
+	client string   // the agent, as it named itself (clientInfo)
 
 	browserMu sync.Mutex
 	browser   *browserCtl // the agent's privvy window (privvy_* tools)
@@ -71,7 +72,10 @@ kept in .localplace/decisions.md: call brief at the start of a session to see wh
 picked or rejected and why, and don't repeat a rejected approach. The user can also ask for work
 in the app: asks for this project arrive at the end of a reply (or list them with asks). Take one
 with ask_take (your plan, in a sentence), build versions for it, and lane_ready each with ask: its id;
-their pick finishes the ask. Free: lanes on this
+their pick finishes the ask. The user's rules for the project (rules) are their taste: check every
+version against each one and say how in lane_ready (rules); suggest a new rule with rule_suggest when
+their decisions show a pattern. Other agents' versions waiting in the project (versions): review
+them with version_review before the user gets to them; you can't review your own. Free: lanes on this
 computer (2 at a time) and one phone per app. localplace Pro: unlimited lanes and more devices.
 To use a page yourself, the way you'd use Chrome, use the privvy tools in a real privvy window the
 user can watch: privvy_open (a lane, port or any URL; new_tab for another tab), privvy_act (click,
@@ -171,8 +175,12 @@ func (s *mcpServer) handle(m rpcMsg) {
 	case "initialize":
 		var p struct {
 			ProtocolVersion string `json:"protocolVersion"`
+			ClientInfo      struct {
+				Name string `json:"name"`
+			} `json:"clientInfo"`
 		}
 		json.Unmarshal(m.Params, &p)
+		s.client = cleanText(p.ClientInfo.Name, 60)
 		ver := "2025-06-18"
 		switch p.ProtocolVersion {
 		case "2024-11-05", "2025-03-26", "2025-06-18":
@@ -277,4 +285,28 @@ func schema(required []string, props map[string][2]string) map[string]any {
 		required = []string{}
 	}
 	return map[string]any{"type": "object", "properties": ps, "required": required}
+}
+
+// clientName is the agent in words people know.
+func (s *mcpServer) clientName() string {
+	n := strings.ToLower(s.client)
+	switch {
+	case strings.Contains(n, "claude-code") || strings.Contains(n, "claude code"):
+		return "Claude Code"
+	case strings.Contains(n, "claude"):
+		return "Claude"
+	case strings.Contains(n, "codex"):
+		return "Codex"
+	case strings.Contains(n, "cursor"):
+		return "Cursor"
+	case strings.Contains(n, "gemini"):
+		return "Gemini"
+	case strings.Contains(n, "windsurf") || strings.Contains(n, "codeium"):
+		return "Windsurf"
+	case strings.Contains(n, "visual studio code") || strings.Contains(n, "vscode"):
+		return "VS Code"
+	case s.client != "":
+		return s.client
+	}
+	return "an agent"
 }

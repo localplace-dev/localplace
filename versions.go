@@ -52,6 +52,9 @@ type savedVersion struct {
 	Why     string     `json:"why,omitempty"`
 	Decided int64      `json:"decided,omitempty"`
 	Running *runningAt `json:"running,omitempty"` // filled in by the app while it runs this version
+	Proof   *proof     `json:"proof,omitempty"`
+	HasShot bool       `json:"hasShot,omitempty"` // <id>.png beside it
+	Reviews []review   `json:"reviews,omitempty"` // filled in for the app
 }
 
 type runningAt struct {
@@ -143,6 +146,16 @@ func (l *lane) save() (*savedVersion, error) {
 		} else {
 			v.Fail++
 		}
+	}
+	v.Proof = l.proofNow()
+	if v.Proof.Shot > 0 {
+		if png := l.shot(v.Proof.Shot); len(png) > 0 {
+			os.MkdirAll(versionsDir(), 0o700)
+			if os.WriteFile(versionPath(v.ID)+".png", png, 0o600) == nil {
+				v.HasShot = true
+			}
+		}
+		v.Proof.Shot = 0
 	}
 	for i := len(rec) - 1; i >= 0 && len(v.Notes) < 6; i-- {
 		if rec[i].Kind == "note" {
@@ -282,6 +295,7 @@ func inboxSaved(live []agentInfo) []*savedVersion {
 		if liveIDs[v.ID] || v.Verdict != "" {
 			continue
 		}
+		v.Reviews = loadReviews(v.ID)
 		if l := appVersions.lane(v.ID); l != nil && l.running() {
 			v.Running = &runningAt{Port: l.Port}
 			if link := l.inviteLink(); link != "" {
@@ -314,6 +328,7 @@ func decideSaved(id string, picked bool, why string) error {
 		return err
 	}
 	appVersions.stop(id)
+	dropReviews(id)
 	askVersionDecided(v.Ask, v.Name, picked)
 	return saveVersion(v)
 }

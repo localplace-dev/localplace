@@ -69,6 +69,12 @@ func briefText(lanes []dashLane, roots []string) string {
 			continue
 		}
 		seen[root] = true
+		if rs := readRules(root); len(rs) > 0 {
+			fmt.Fprintf(&b, "\nThe user's rules (%s): check every version against each:\n", filepath.Join(root, rulesFile))
+			for i, r := range rs {
+				fmt.Fprintf(&b, "  %d. %s\n", i+1, r)
+			}
+		}
 		if d := decisions(root); d != "" {
 			fmt.Fprintf(&b, "\nDecisions (%s):\n%s\n", filepath.Join(root, decisionsFile), d)
 		}

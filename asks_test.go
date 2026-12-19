@@ -79,7 +79,7 @@ func TestAskToPick(t *testing.T) {
 			}
 		}
 	}
-	if err := laneAct(port, "pick", "fast enough"); err != nil {
+	if err := laneAct(port, "pick", "fast enough", false); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := loadAsk(a.ID); got.Status != "done" || got.Picked != "fast" {

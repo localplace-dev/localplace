@@ -91,6 +91,18 @@
     <div id="decided-list"></div>
   </section>
 
+  <section class="card" id="rules" data-page="inbox">
+    <div class="card-head"><h2>Your rules</h2><span class="muted small">your taste, checked on every version</span></div>
+    <div id="rules-list"></div>
+    <form id="rule-form" class="add rule-form" hidden>
+      <label for="rule-text" class="sr">New rule</label>
+      <input id="rule-text" maxlength="300" placeholder="e.g. Products stay above the fold on phones" autocomplete="off">
+      <label for="rule-project" class="sr">Project</label>
+      <select id="rule-project" class="look"></select>
+      <button type="submit">Add rule</button>
+    </form>
+  </section>
+
   <section class="card" id="agents" data-page="home">
     <div class="card-head"><h2>AI agents</h2><span class="muted small" id="lane-limit"></span></div>
     <div id="agent-list"></div>

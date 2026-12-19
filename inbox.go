@@ -22,6 +22,7 @@ type readyInfo struct {
 	Try     string `json:"try"`
 	When    int64  `json:"when"` // unix ms
 	Rev     string `json:"rev"`
+	Shot    string `json:"shot,omitempty"` // the newest screenshot, for the app
 }
 
 // readyNow is the agent's latest "ready to try", if the person hasn't
@@ -82,6 +83,8 @@ func (b *lab) decide(l *lane, picked bool, why string) {
 	}
 	appendDecision(l.root(), line)
 	os.Remove(versionPath(versionID(l.root(), l.Name))) // the agent hears it now: nothing to keep for later
+	os.Remove(versionPath(versionID(l.root(), l.Name)) + ".png")
+	dropReviews(versionID(l.root(), l.Name))
 	l.mu.Lock()
 	askID := l.ask
 	l.mu.Unlock()
@@ -109,7 +112,10 @@ func (l *lane) lastReady() string {
 }
 
 func (s *mcpServer) toolLaneReady(args json.RawMessage) (string, error) {
-	a, err := parse[struct{ Name, Summary, Try, Ask string }](args)
+	a, err := parse[struct {
+		Name, Summary, Try, Ask string
+		Rules                   []string
+	}](args)
 	if err != nil {
 		return "", err
 	}
@@ -140,9 +146,21 @@ func (s *mcpServer) toolLaneReady(args json.RawMessage) (string, error) {
 		l.ask = a.Ask
 		l.mu.Unlock()
 	}
+	checks := []string{}
+	for _, r := range a.Rules {
+		if r = cleanText(r, 300); r != "" && len(checks) < 30 {
+			checks = append(checks, r)
+		}
+	}
+	l.mu.Lock()
+	l.ruleChecks = checks
+	l.mu.Unlock()
 	l.add(iteration{Kind: "ready", What: summary, Detail: try, OK: true, By: "agent"})
 	out := "Lane " + a.Name + " is in the person's inbox in the localplace app, ready to try. " +
 		"Their pick or \"needs work\" (with why) comes back to you in a later reply and goes into " + decisionsFile + "."
+	if n := len(readRules(l.root())); n > 0 && len(checks) == 0 {
+		out += fmt.Sprintf(" The project has %d rules (see rules) and you didn't say how this version meets them: call lane_ready again with rules.", n)
+	}
 	v, err := l.save()
 	switch {
 	case err != nil:

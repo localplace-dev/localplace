@@ -210,6 +210,8 @@ type stateInfo struct {
 	Projects  []askProject       `json:"projects"`  // where you can ask
 	AskAgent  askAgentInfo       `json:"askAgent"`  // starting an agent for new asks
 	Connect   []agentTarget      `json:"connect"`   // AI agents here and whether they have localplace
+	Rules     []projectRules     `json:"rules"`     // your rules, per project
+	Suggested []ruleSuggestion   `json:"suggested"` // rules agents suggested, waiting for you
 	Savings   *savingsInfo       `json:"savings"`
 	Devices   []pairedDevice     `json:"devices"`
 	Circuit   any                `json:"circuit"` // Pro: setup and live status
@@ -287,7 +289,7 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/lane-act":
 		// The inbox's Pick / Needs work, passed to the agent session that runs the lane.
-		if err := laneAct(body.Port, body.Act, body.Text); err != nil {
+		if err := laneAct(body.Port, body.Act, body.Text, body.On); err != nil {
 			apiError(w, err.Error())
 			return
 		}
@@ -298,6 +300,45 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/rule-add":
+		if !knownProject(body.Root) {
+			apiError(w, "pick a project")
+			return
+		}
+		if err := addRule(body.Root, body.Text); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/rule-remove":
+		if !knownProject(body.Root) {
+			apiError(w, "unknown project")
+			return
+		}
+		if err := removeRule(body.Root, body.Text); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/rule-answer":
+		if err := answerSuggestion(body.ID, body.On); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodGet && r.URL.Path == "/api/version-shot":
+		id := r.URL.Query().Get("id")
+		if !validVersionID(id) {
+			http.NotFound(w, r)
+			return
+		}
+		b, err := os.ReadFile(versionPath(id) + ".png")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(b)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/connect":
 		if _, err := connectAgent(body.Name, !body.On); err != nil {
 			apiError(w, err.Error())
@@ -362,9 +403,16 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			apiError(w, "unknown action")
 			return
 		}
+		root := ""
+		if v, err := loadVersion(body.ID); err == nil {
+			root = v.Root
+		}
 		if err := decideSaved(body.ID, body.Act == "pick", body.Text); err != nil {
 			apiError(w, err.Error())
 			return
+		}
+		if body.On && root != "" && strings.TrimSpace(body.Text) != "" {
+			addRule(root, body.Text)
 		}
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/forget":
@@ -569,6 +617,11 @@ func (c *center) state() stateInfo {
 	out.Saved = inboxSaved(out.Agents)
 	out.Asks, out.Projects = inboxAsks(out.Agents, dirs)
 	out.Connect = agentTargets()
+	out.Rules = []projectRules{}
+	for _, p := range out.Projects {
+		out.Rules = append(out.Rules, projectRules{Project: p.Name, Root: p.Root, Rules: readRules(p.Root)})
+	}
+	out.Suggested = loadSuggestions()
 	rc := loadRunner()
 	out.AskAgent = askAgentInfo{On: rc.On, Command: rc.Command, Agent: rc.Agent, Claude: claudePath() != ""}
 	out.Limits = limitsInfo{Lanes: laneLimit(), Privvy: privvyLimit(), Look: lookLimit()}
@@ -780,7 +833,7 @@ func openURL(u string) {
 
 // laneAct sends a pick or "needs work" (with why) for the lane on port to
 // the agent session that runs it, through that lane's panel.
-func laneAct(port int, act, why string) error {
+func laneAct(port int, act, why string, rule bool) error {
 	if act != "pick" && act != "needs-work" {
 		return errors.New("unknown action")
 	}
@@ -806,6 +859,9 @@ func laneAct(port int, act, why string) error {
 			if res.StatusCode != http.StatusOK {
 				return errors.New("that version has stopped")
 			}
+			if rule && strings.TrimSpace(why) != "" && l.Root != "" {
+				addRule(l.Root, why) // "make this a rule": your reason, for every version after
+			}
 			return nil
 		}
 	}
@@ -817,4 +873,39 @@ type askAgentInfo struct {
 	Command string `json:"command"`
 	Agent   string `json:"agent"`
 	Claude  bool   `json:"claude"` // Claude Code is installed
+}
+
+type projectRules struct {
+	Project string   `json:"project"`
+	Root    string   `json:"root"`
+	Rules   []string `json:"rules"`
+}
+
+// knownProject: rules are only written into projects localplace knows.
+func knownProject(root string) bool {
+	if root == "" {
+		return false
+	}
+	root = filepath.Clean(root)
+	for _, a := range agents() {
+		if filepath.Clean(rootOf(a.Dir)) == root {
+			return true
+		}
+		for _, l := range a.Lanes {
+			if filepath.Clean(l.Root) == root {
+				return true
+			}
+		}
+	}
+	for _, v := range savedVersions() {
+		if filepath.Clean(v.Root) == root {
+			return true
+		}
+	}
+	for _, a := range allAsks() {
+		if filepath.Clean(a.Root) == root {
+			return true
+		}
+	}
+	return false
 }
