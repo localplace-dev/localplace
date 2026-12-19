@@ -93,4 +93,4 @@ loading tools (ToolSearch x2) and on brief and rules at the start. Run #1
 also installed a headless browser and wrote its own scripts anyway. Plain
 runs were already efficient: they wrote one shell script that did all
 three branches. On a task this small there is little ceremony to remove;
-a big gain has to come from somewhere else (see the notes in README).
+a big gain has to come from somewhere else: real projects, where setup and checking cost far more.
