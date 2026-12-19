@@ -174,6 +174,21 @@ func (s *mcpServer) toolList() []tool {
 			desc:   "All lanes side by side from their test records: steps, tests passing and failing now, and size of change. For choosing between versions on evidence.",
 			schema: schema(nil, map[string][2]string{}),
 			run:    s.toolLanesReport},
+		{name: "verify",
+			desc: "After editing: test, look and commit in one call, for one lane or several at once. Runs the tests (test, or the project's checks file), " +
+				"screenshots the page at phone and desktop size (console errors, failed loads, layout problems), and if everything passes and you gave commit, " +
+				"commits with that message (stop: also stop the lane). Lanes with problems aren't committed: the reply says what's wrong. Use it instead of lane_run + look + lane_commit + lane_stop.",
+			schema: schema(nil, map[string][2]string{
+				"name":     {"string", "lane name"},
+				"names":    {"string[]", "several lanes, checked at the same time (default: all running lanes)"},
+				"test":     {"string", "test command to run in each lane, e.g. ./test.sh or npm test (default: the project's checks file, if any)"},
+				"path":     {"string", "page path to look at (default /)"},
+				"sizes":    {"string[]", "phone, tablet, desktop (default phone and desktop)"},
+				"commit":   {"string", "commit message: commit each lane that passed"},
+				"stop":     {"boolean", "after committing, stop the lane"},
+				"no_shots": {"boolean", "don't send the screenshots back (problems are still listed)"},
+			}),
+			rich: s.toolVerify},
 		{name: "check",
 			desc: "Load a page from a lane or port and report status, load time, size, title and content type. " +
 				"Set body to see the start of the page.",

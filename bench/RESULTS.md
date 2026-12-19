@@ -72,3 +72,25 @@ Honest reading: same quality, and on a task this small the differences are
 within run-to-run noise (plain cost ranged $0.10-0.20). No savings claim.
 The one clear signal is preference: with a shell and localplace both
 available, the agent chose localplace's tools to drive the page every time.
+
+## verify: one call for test + look + commit (2026-12-19, Opus 5.5)
+
+Same long task (three branches, each tested, checked at phone and desktop
+size, committed). localplace runs had the new verify tool, which runs the
+tests, takes the screenshots and commits only what passed, in one call.
+
+| run | turns | cost | time | branches passing |
+|---|---|---|---|---|
+| plain | 24 | $0.85 | 159s | 3/3 |
+| localplace + verify #1 | 51 | $1.19 | 195s | 3/3 |
+| localplace + verify #2 | 28 | $0.67 | 125s | 3/3 |
+
+Earlier plain runs: 21-25 turns, $0.68-0.72.
+
+Honest reading: verify did not cut turns. The agents called it (3 times
+each) but also kept calling look (5 times each), and spent turns on
+loading tools (ToolSearch x2) and on brief and rules at the start. Run #1
+also installed a headless browser and wrote its own scripts anyway. Plain
+runs were already efficient: they wrote one shell script that did all
+three branches. On a task this small there is little ceremony to remove;
+a big gain has to come from somewhere else (see the notes in README).
