@@ -1,0 +1,16 @@
+{
+  "name": "shopline",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node db/migrate.js && node db/seed.js",
+    "dev": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "vite": "^6.0.7"
+  }
+}

@@ -1,0 +1,11 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #222; background: #faf7f2; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: #3b2a20; color: #fff; }
+header h1 { margin: 0; font-size: 22px; }
+header a { color: #fff; margin-left: 16px; }
+main { max-width: 900px; margin: 0 auto; padding: 20px; }
+.products { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.products li { display: flex; gap: 12px; align-items: center; background: #fff; border-radius: 10px; padding: 12px 14px; }
+.products .name { flex: 1; }
+.products .price { font-variant-numeric: tabular-nums; }
+button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 0; background: #3b2a20; color: #fff; }
