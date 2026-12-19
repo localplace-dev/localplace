@@ -107,3 +107,26 @@ func TestAskCommandClaude(t *testing.T) {
 		t.Fatalf("mcp config: %s", cfg)
 	}
 }
+
+func TestAskCommandCodex(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("HOME layout")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("LOCALPLACE_HOME", t.TempDir())
+	a := &askItem{ID: "aabbccddeeff", Root: t.TempDir(), Project: "shop", Text: "x"}
+	if _, _, err := askCommand(a, runnerConfig{Agent: "codex"}); err == nil || !strings.Contains(err.Error(), "connect Codex") {
+		t.Fatalf("not connected: %v", err)
+	}
+	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
+	connectAgent("codex", false)
+	c, by, err := askCommand(a, runnerConfig{Agent: "codex"})
+	if err != nil || by != "Codex" || !strings.Contains(strings.Join(c.Args, " "), "codex exec --sandbox workspace-write") {
+		t.Fatalf("codex: %v %q", err, c.Args)
+	}
+	if _, _, err := askCommand(a, runnerConfig{Agent: "custom"}); err == nil {
+		t.Fatal("custom needs a command")
+	}
+}

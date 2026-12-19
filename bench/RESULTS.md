@@ -44,3 +44,31 @@ both), so its time is left out.
 Honest reading: on Opus, with a capable model that writes its own scripts,
 localplace did not save tokens or money on this task. Results were the same
 quality. Token savings are NOT a claim we can make from these numbers.
+
+## 2026-12-19: checkout flow bug report, Sonnet 5.5, 3 runs each
+
+Task (run-flow.sh): a customer can't finish ordering on a phone
+(sam+shop@example.com, Express shipping). Reproduce it in a rendered page,
+fix it, go through the checkout again to confirm. Two planted bugs: the
+email check rejects "+", and Express has no price (total shows $NaN).
+Graded by placing the order in privvy at phone size (grade-flow.sh).
+localplace runs had Claude Code's normal tools too (Bash, Read, Edit).
+
+Every run in both modes fixed both bugs and passed the grader.
+
+| | plain (avg) | localplace (avg) | change |
+|---|---|---|---|
+| Cost | $0.161 | $0.133 | -17% |
+| Time | 31s | 40s | +29% |
+| Steps (turns) | 9.3 | 13.0 | +39% |
+| Context re-read (cache read) | 214K | 340K | +59% |
+
+How they checked their work: plain runs wrote headless-Chrome scripts in
+the shell and went through the order. localplace runs, given both, used
+localplace for the browser part in 3 of 3 runs (look, privvy_open,
+privvy_act) and wrote no browser scripts.
+
+Honest reading: same quality, and on a task this small the differences are
+within run-to-run noise (plain cost ranged $0.10-0.20). No savings claim.
+The one clear signal is preference: with a shell and localplace both
+available, the agent chose localplace's tools to drive the page every time.

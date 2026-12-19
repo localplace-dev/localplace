@@ -35,6 +35,7 @@ type askRun struct {
 
 type runnerConfig struct {
 	On      bool   `json:"on"`
+	Agent   string `json:"agent,omitempty"`   // claude (default), codex or custom
 	Command string `json:"command,omitempty"` // your own command instead of Claude Code; the prompt is in $LOCALPLACE_PROMPT
 }
 
@@ -112,10 +113,24 @@ Don't merge, push, publish, or change files outside the lanes. Don't sign in to 
 func askCommand(a *askItem, cfg runnerConfig) (*exec.Cmd, string, error) {
 	prompt := askPrompt(a)
 	env := append(os.Environ(), "PATH="+loginPATH(), "LOCALPLACE_PROMPT="+prompt, "LOCALPLACE_ASK="+a.ID)
-	if cfg.Command != "" {
+	if cfg.Agent == "custom" || (cfg.Agent == "" && cfg.Command != "") {
+		if cfg.Command == "" {
+			return nil, "", errors.New("set your agent command first")
+		}
 		c := shellCommand(context.Background(), cfg.Command)
 		c.Dir, c.Env = a.Root, env
 		return c, "your command", nil
+	}
+	if cfg.Agent == "codex" {
+		// Codex in its workspace-write sandbox, with localplace from its own
+		// settings (localplace connect adds it there). Not tested here yet.
+		home, _ := os.UserHomeDir()
+		if k, _ := findKind("codex"); !k.connected(home) {
+			return nil, "", errors.New("connect Codex to localplace first (Settings, Your AI agents)")
+		}
+		c := shellCommand(context.Background(), `codex exec --sandbox workspace-write "$LOCALPLACE_PROMPT"`)
+		c.Dir, c.Env = a.Root, env
+		return c, "Codex", nil
 	}
 	claude := claudePath()
 	if claude == "" {

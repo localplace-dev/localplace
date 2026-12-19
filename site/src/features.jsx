@@ -35,6 +35,7 @@ const CHECKS = [
 ];
 
 const AGENT = [
+  { icon: "link", title: "Connects to every agent you use", text: "localplace connect adds it to Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, VS Code and Windsurf in one go." },
   { icon: "lanes", title: "Every version side by side", text: "Each branch in its own checkout, port and data." },
   { icon: "check", title: "Uses the app like a person", text: "act clicks, types and checks out in a clean privvy window." },
   { icon: "eye", title: "Sees what it built", text: "look and look_diff: screenshots at every size, errors, changed pixels." },

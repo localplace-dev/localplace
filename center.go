@@ -209,6 +209,7 @@ type stateInfo struct {
 	Asks      []*askItem         `json:"asks"`      // what you asked for, newest first
 	Projects  []askProject       `json:"projects"`  // where you can ask
 	AskAgent  askAgentInfo       `json:"askAgent"`  // starting an agent for new asks
+	Connect   []agentTarget      `json:"connect"`   // AI agents here and whether they have localplace
 	Savings   *savingsInfo       `json:"savings"`
 	Devices   []pairedDevice     `json:"devices"`
 	Circuit   any                `json:"circuit"` // Pro: setup and live status
@@ -297,9 +298,18 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/connect":
+		if _, err := connectAgent(body.Name, !body.On); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/ask-agent":
 		rc := loadRunner()
 		rc.On, rc.Command = body.On, body.Text
+		if body.Act != "" {
+			rc.Agent = body.Act
+		}
 		if err := saveRunner(rc); err != nil {
 			apiError(w, err.Error())
 			return
@@ -558,8 +568,9 @@ func (c *center) state() stateInfo {
 	out.Decisions = inboxDecisions(dirs)
 	out.Saved = inboxSaved(out.Agents)
 	out.Asks, out.Projects = inboxAsks(out.Agents, dirs)
+	out.Connect = agentTargets()
 	rc := loadRunner()
-	out.AskAgent = askAgentInfo{On: rc.On, Command: rc.Command, Claude: claudePath() != ""}
+	out.AskAgent = askAgentInfo{On: rc.On, Command: rc.Command, Agent: rc.Agent, Claude: claudePath() != ""}
 	out.Limits = limitsInfo{Lanes: laneLimit(), Privvy: privvyLimit(), Look: lookLimit()}
 	if proCircuitInfo != nil {
 		out.Circuit = proCircuitInfo()
@@ -804,5 +815,6 @@ func laneAct(port int, act, why string) error {
 type askAgentInfo struct {
 	On      bool   `json:"on"`
 	Command string `json:"command"`
+	Agent   string `json:"agent"`
 	Claude  bool   `json:"claude"` // Claude Code is installed
 }

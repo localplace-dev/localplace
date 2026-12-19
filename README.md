@@ -127,19 +127,25 @@ Target:
 Commands:
   localplace devices            list paired devices
   localplace forget <id|all>    unpair one device, or everything
+  localplace connect            give every AI agent here localplace's tools (below)
   localplace mcp                MCP server for AI coding agents (below)
   localplace savings            what localplace did for your agent (kept on this computer)
   localplace checks             run your project's checks on this computer (local CI, below)
 ```
 
 **From your AI agent (MCP).** `localplace mcp` is a Model Context Protocol server, so a coding
-agent can put your app on your phone and test versions against each other. Add it to Claude Code:
+agent can put your app on your phone and test versions against each other. Connect every agent
+on your computer in one go (Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, VS Code,
+Windsurf), or from the app's Settings:
 
 ```
-claude mcp add localplace -- localplace mcp
+localplace connect
 ```
 
-Other agents: run `localplace mcp` as a stdio MCP server. Tools:
+It shows what it found and asks first; settings files keep everything else, with a backup next to
+them. `--list` shows status, `--only cursor,codex` picks agents, `--remove` takes it out. By hand
+for Claude Code: `claude mcp add localplace -- localplace mcp`. Any other agent: run
+`localplace mcp` as a stdio MCP server. Tools:
 
 | Tool | What it does |
 |---|---|

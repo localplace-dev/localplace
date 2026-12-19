@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bean There · Checkout</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><b>Bean There</b> <span>Checkout</span></header>
+<main>
+  <p class="cart">1 × House blend, 1 lb · <b>$18.00</b></p>
+
+  <section id="step-email" class="step">
+    <h2>1. Your email</h2>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+    <p id="email-error" class="error" hidden>Please enter a valid email.</p>
+    <button id="to-shipping" type="button">Continue</button>
+  </section>
+
+  <section id="step-shipping" class="step" hidden>
+    <h2>2. Shipping</h2>
+    <label class="opt"><input type="radio" name="ship" value="Standard" checked> Standard (3–5 days) · $5.00</label>
+    <label class="opt"><input type="radio" name="ship" value="Express"> Express (next day) · $12.00</label>
+    <button id="to-review" type="button">Continue</button>
+  </section>
+
+  <section id="step-review" class="step" hidden>
+    <h2>3. Review</h2>
+    <p>Email: <span id="r-email"></span></p>
+    <p>Shipping: <span id="r-ship"></span></p>
+    <p class="total">Total: <b id="r-total"></b></p>
+    <button id="place" type="button">Place order</button>
+  </section>
+
+  <section id="done" class="step" hidden>
+    <h2>Order placed</h2>
+    <p>Thanks! A receipt is on its way to <span id="d-email"></span>. Order <b id="d-id"></b>, total <b id="d-total"></b>.</p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

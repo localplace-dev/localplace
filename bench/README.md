@@ -9,6 +9,9 @@ ways, measured from Claude Code's own usage numbers.
   Claude Code the task. `plain` has Claude Code's normal tools; `localplace`
   adds `localplace mcp`. Writes `results/<mode>-<time>.json` with steps,
   tokens, cost, time, and what was left unfixed.
+- `fixture-flow/`, `run-flow.sh`, `grade-flow.sh`: a checkout with two bugs
+  that only show by going through it (a customer's bug report); graded by
+  placing the order in privvy at phone size.
 - `grade.sh URL`: checks the page at phone and desktop size with privvy and
   counts the problems left. 0 = fixed.
 

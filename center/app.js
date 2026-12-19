@@ -241,6 +241,7 @@ function render(st) {
   renderAgents(st);
   renderNav(st);
   renderInbox(st);
+  renderConnect(st);
   lastState = st;
   renderAsk(st);
   renderCircuit(st);
@@ -582,12 +583,18 @@ function renderInbox(st) {
   // Typing a reason never loses to a redraw.
   const box = $("#inbox-list");
   if (box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;
-  const sig = JSON.stringify([ready.map((r) => r.saved ? r.saved : [r.live.key, r.live.ready, r.live.pass, r.live.fail, r.live.change, r.live.phone, r.live.tally]), working.map((l) => [l.key, l.steps, l.pass, l.fail]), st.decisions, st.hasPrivvy, [...qrOpen]]);
+  const sig = JSON.stringify([(st.connect || []).map((t) => t.connected), ready.map((r) => r.saved ? r.saved : [r.live.key, r.live.ready, r.live.pass, r.live.fail, r.live.change, r.live.phone, r.live.tally]), working.map((l) => [l.key, l.steps, l.pass, l.fail]), st.decisions, st.hasPrivvy, [...qrOpen]]);
   if (sig === inboxSig) return;
   inboxSig = sig;
 
   $("#inbox-sub").textContent = n ? `${n} version${n > 1 ? "s" : ""} waiting on you` : "";
+  const noAgent = (st.connect || []).length && !(st.connect || []).some((t) => t.connected);
   if (n) box.replaceChildren(...ready.map((r) => r.saved ? savedCard(r.saved, st) : tryCard(r.live, st)));
+  else if (noAgent) {
+    const go = el("button", { type: "button", textContent: "Connect your AI agents" });
+    go.onclick = () => { setView("settings"); last = ""; refresh(); };
+    box.replaceChildren(el("p", { className: "muted inbox-empty", textContent: "None of your AI agents has localplace yet. Connect them, and the versions they build land here." }), go);
+  }
   else box.replaceChildren(el("p", { className: "muted inbox-empty", textContent: lanes.length
     ? "Nothing to try right now. When an agent finishes a version, it lands here with what changed and what to try."
     : "Nothing to try yet. When your AI agent builds versions of a project with localplace, each one lands here when it's ready: what changed, what to try, and one tap to pick it or send it back." }));
@@ -608,6 +615,23 @@ function renderInbox(st) {
     el("p", { className: "dec-h", textContent: d.project, title: d.path }),
     el("ul", { className: "dec-list" }, ...d.lines.map((t) => el("li", { className: /: Picked:|^\d{4}-\d\d-\d\d: Picked/.test(t) ? "ok" : /Needs work:/.test(t) ? "bad" : "", textContent: t }))),
   ]));
+}
+
+// Your AI agents: which have localplace, and a button for the rest.
+function renderConnect(st) {
+  const ts = (st.connect || []).slice().sort((a, b) => (b.found - a.found) || (b.connected - a.connected));
+  $("#connect-list").replaceChildren(...ts.map((t) => {
+    const li = el("li", { className: "connect-item" + (t.found ? "" : " absent") },
+      el("span", { className: "dot " + (t.connected ? "" : "wait") }),
+      el("span", { className: "name", textContent: t.name }),
+      el("span", { className: "muted", textContent: t.connected ? (t.note || "Has localplace.") : t.found ? "Found. Doesn't have localplace yet." : "Not installed here.", title: t.where }));
+    if (t.found) {
+      const b = el("button", { type: "button", className: t.connected ? "ghost small" : "small", textContent: t.connected ? "Remove" : "Connect" });
+      b.onclick = () => act("/api/connect", { name: t.key, on: !t.connected });
+      li.append(b);
+    }
+    return li;
+  }));
 }
 
 // Ask: what you want, for a project. Agents working there hear it, take it
@@ -633,7 +657,10 @@ function renderAsk(st) {
   const asks = st.asks || [];
   const aa = st.askAgent || {};
   $("#ask-auto").checked = !!aa.on;
-  $("#ask-auto-missing").hidden = !!(aa.claude || aa.command);
+  const agent = aa.agent || (aa.command ? "custom" : "claude");
+  if (document.activeElement !== $("#ask-agent-pick")) $("#ask-agent-pick").value = agent;
+  $("#ask-auto-missing").hidden = agent !== "claude" || !!aa.claude;
+  $("#ask-cmd-form").hidden = agent !== "custom";
   if (document.activeElement !== $("#ask-cmd")) $("#ask-cmd").value = aa.command || "";
   const sig = JSON.stringify(asks.map((a) => [a.id, a.status, a.plan, a.versions, a.picked, a.run])) + psig + [...logOpen].join() + JSON.stringify((st.saved || []).map((v) => v.ask)) +
     JSON.stringify(allLanes(st).map((l) => [l.name, !!l.ready]));
@@ -705,8 +732,10 @@ function askHint(st) {
 }
 
 $("#ask-project").addEventListener("change", () => { askPicked = true; askHint(lastState || {}); });
-$("#ask-auto").addEventListener("change", (e) => act("/api/ask-agent", { on: e.target.checked, text: $("#ask-cmd").value.trim() }));
-$("#ask-cmd-form").addEventListener("submit", (e) => { e.preventDefault(); act("/api/ask-agent", { on: $("#ask-auto").checked, text: $("#ask-cmd").value.trim() }); });
+const saveAskAgent = () => act("/api/ask-agent", { on: $("#ask-auto").checked, text: $("#ask-cmd").value.trim(), act: $("#ask-agent-pick").value });
+$("#ask-auto").addEventListener("change", saveAskAgent);
+$("#ask-agent-pick").addEventListener("change", saveAskAgent);
+$("#ask-cmd-form").addEventListener("submit", (e) => { e.preventDefault(); saveAskAgent(); });
 $("#ask-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = $("#ask-text").value.trim();
