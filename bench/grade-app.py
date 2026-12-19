@@ -15,6 +15,10 @@ def get(url):
     with urllib.request.urlopen(url, timeout=10) as r:
         return r.status, r.read().decode()
 
+def real(errs):
+    # Vite's live-reload socket can't connect inside the grader's snapshot; not the app's fault.
+    return [e for e in errs if "[vite]" not in e and "WebSocket closed without opened" not in e]
+
 def look(url):
     d = tempfile.mkdtemp()
     open(f"{d}/st.json", "w").write('[{"wait":1200}]')  # with steps privvy also reports the page text
@@ -71,7 +75,7 @@ def grade(branch):
             r = look(u + "/orders.html")
             text = r.get("text") or ""
             if "$44.74" not in text or "$35.99" not in text: why.append("orders page doesn't show $44.74 and $35.99")
-            if r.get("errors") or r.get("failed"): why.append(f"orders page errors: {(r.get('errors') or []) + (r.get('failed') or [])}")
+            if real((r.get("errors") or []) + (r.get("failed") or [])): why.append(f"orders page errors: {real((r.get('errors') or []) + (r.get('failed') or []))}")
         if branch == "stock":
             _, b = get(u + "/api/products")
             ps = {p["id"]: p for p in json.loads(b)}
@@ -80,7 +84,7 @@ def grade(branch):
             r = look(u + "/")
             if "Out of stock" not in (r.get("text") or ""): why.append("no 'Out of stock' on the page")
         r = look(u + "/")
-        if r.get("errors") or r.get("failed"): why.append(f"shop page errors: {(r.get('errors') or []) + (r.get('failed') or [])}")
+        if real((r.get("errors") or []) + (r.get("failed") or [])): why.append(f"shop page errors: {real((r.get('errors') or []) + (r.get('failed') or []))}")
         if not (r.get("text") or ""): why.append("shop page didn't render")
     except Exception as e:
         why.append(f"check failed: {e}")

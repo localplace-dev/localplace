@@ -286,7 +286,7 @@ func (l *lane) runChecks() (*checkRun, error) {
 	}
 	l.checks = run
 	l.mu.Unlock()
-	runChecks(context.Background(), dir, append(l.env, "LOCALPLACE_LANE="+l.Name), cs, func(r checkResult) {
+	each := func(r checkResult) {
 		detail := r.Took.String()
 		if r.TimedOut {
 			detail = "timed out"
@@ -300,7 +300,20 @@ func (l *lane) runChecks() (*checkRun, error) {
 		l.mu.Lock()
 		run.Results = append(run.Results, r)
 		l.mu.Unlock()
-	})
+	}
+	if l.remote != nil { // on the lane's computer
+		for _, c := range cs {
+			rr := l.remote.run(l, "export CI=true LOCALPLACE_CHECKS=1; "+c.Command, checkTimeout)
+			r := checkResult{Name: c.Name, Took: rr.Duration, Exit: rr.ExitCode, TimedOut: rr.TimedOut}
+			r.OK = r.Exit == 0 && !r.TimedOut
+			if !r.OK {
+				r.Tail = strings.Trim(tailLines(rr.Output, 30), "\n ")
+			}
+			each(r)
+		}
+	} else {
+		runChecks(context.Background(), dir, append(l.env, "LOCALPLACE_LANE="+l.Name), cs, each)
+	}
 	l.mu.Lock()
 	run.Running = false
 	l.mu.Unlock()

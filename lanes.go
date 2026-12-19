@@ -59,8 +59,23 @@ func lookLimit() int {
 
 // (maxLookTargets, for the look tool, is in look.go.)
 
-// remoteLaneStart runs a lane on another computer in the chain. Pro only.
-var remoteLaneStart func(machine string, o laneOptions) (string, error)
+// laneRemote runs a lane on another computer on your network (Pro: see
+// localplace machines). The checkout stays here, where the agent edits and
+// commits; the other computer gets the files, runs setup, the app and
+// commands, and the app answers on the lane's port here through a tunnel.
+type laneRemote interface {
+	start(l *lane) error // copy the files over, run setup and the app; l.Port tunnels to it
+	run(l *lane, command string, timeout time.Duration) runResult
+	alive() bool
+	stop()
+	where() string // the machine's name, for replies
+}
+
+// machinesText lists the paired machines for the machines tool. Pro only.
+var machinesText func() string
+
+// remoteLaneFor finds a paired machine by name. Pro only.
+var remoteLaneFor func(machine string) (laneRemote, error)
 
 type laneOptions struct {
 	Name    string   `json:"name"`
@@ -99,6 +114,7 @@ type lane struct {
 	checks     *checkRun          // the last run of the project's checks (checks.go)
 	ask        string             // the ask this version answers (asks.go), from lane_ready
 	ruleChecks []string           // how the agent says it meets the project's rules (lane_ready)
+	remote     laneRemote         // set when it runs on another computer
 	seq        int
 	started    time.Time
 	exited     chan struct{}
@@ -172,6 +188,20 @@ func (b *lab) startLane(o laneOptions) (*lane, error) {
 	l := &lane{laneOptions: o, logs: &ringBuf{max: 64 << 10}, exited: make(chan struct{}), started: time.Now()}
 	b.lanes[o.Name] = l // reserve the name while starting
 	b.mu.Unlock()
+	if o.Machine != "" {
+		var err error
+		if remoteLaneFor == nil {
+			err = errors.New("lanes on other computers need localplace Pro (localplace machines): https://localplace.dev/pro/")
+		} else {
+			l.remote, err = remoteLaneFor(o.Machine)
+		}
+		if err != nil {
+			b.mu.Lock()
+			delete(b.lanes, o.Name)
+			b.mu.Unlock()
+			return nil, err
+		}
+	}
 
 	if err := l.prepare(); err != nil {
 		l.stop(false)
@@ -340,7 +370,7 @@ func (l *lane) prepare() error {
 	if err := l.bringIn(dir); err != nil {
 		return err
 	}
-	if s := strings.TrimSpace(l.Setup); s != "" {
+	if s := strings.TrimSpace(l.Setup); s != "" && l.remote == nil { // a remote lane runs setup there
 		fmt.Fprintf(l.logs, "$ %s\n", s)
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
@@ -363,6 +393,9 @@ func (l *lane) shell(ctx context.Context, command string) *exec.Cmd {
 
 // run starts the dev command and waits until something answers on the port.
 func (l *lane) run() error {
+	if l.remote != nil {
+		return l.remote.start(l)
+	}
 	fmt.Fprintf(l.logs, "$ %s   (port %d)\n", strings.ReplaceAll(l.Command, "{port}", strconv.Itoa(l.Port)), l.Port)
 	l.cmd = l.shell(context.Background(), l.Command)
 	l.cmd.Stdout, l.cmd.Stderr = l.logs, l.logs
@@ -391,6 +424,9 @@ func (l *lane) run() error {
 }
 
 func (l *lane) running() bool {
+	if l.remote != nil {
+		return l.remote.alive()
+	}
 	select {
 	case <-l.exited:
 		return false
@@ -405,6 +441,9 @@ func (l *lane) stop(keepDirty bool) {
 	defer l.dropProcNote()
 	if l.share != nil {
 		l.share.Stop()
+	}
+	if l.remote != nil {
+		l.remote.stop()
 	}
 	if l.cmd != nil && l.cmd.Process != nil && l.running() {
 		killTree(l.cmd)
@@ -497,6 +536,9 @@ func (l *lane) runIn(command string, timeout time.Duration) runResult {
 	if timeout <= 0 || timeout > 30*time.Minute {
 		timeout = 10 * time.Minute
 	}
+	if l.remote != nil {
+		return l.finishRun(l.remote.run(l, command, timeout))
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	out := &ringBuf{max: 48 << 10}
@@ -514,6 +556,12 @@ func (l *lane) runIn(command string, timeout time.Duration) runResult {
 	} else if err != nil {
 		r.ExitCode, r.Output = -1, err.Error()
 	}
+	return l.finishRun(r)
+}
+
+// finishRun records a run in the lane's test record.
+func (l *lane) finishRun(r runResult) runResult {
+	command := r.Command
 	st := fmt.Sprintf("exit %d", r.ExitCode)
 	if r.TimedOut {
 		st = "timed out"

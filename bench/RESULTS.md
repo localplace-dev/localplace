@@ -94,3 +94,19 @@ also installed a headless browser and wrote its own scripts anyway. Plain
 runs were already efficient: they wrote one shell script that did all
 three branches. On a task this small there is little ceremony to remove;
 a big gain has to come from somewhere else: real projects, where setup and checking cost far more.
+
+## Real app: Shopline (2026-12-19, Opus 5.5)
+
+run-app.sh: an Express + SQLite + Vite shop that needs npm install, a .env,
+database setup and a dev server. Three features on three branches (search,
+past orders page, stock with a migration), each tested, checked in a
+rendered page and committed. Graded in clean checkouts by grade-app.py.
+
+| run | turns | cost | time | branches passing |
+|---|---|---|---|---|
+| plain | 45 | $1.11 | 263s | 3/3 |
+| localplace | 42 | $1.27 | 301s | 3/3 |
+
+One run each (two more were cut off by a usage limit and don't count).
+Same result both ways. Target for the next phase: a third of plain's
+turns, cost and time on this task.

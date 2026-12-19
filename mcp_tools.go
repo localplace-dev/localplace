@@ -31,7 +31,7 @@ func (s *mcpServer) toolList() []tool {
 		{name: "lane_start",
 			desc: "Run a version of the app in its own lane, side by side with others: a git branch or commit (checked out in its own worktree) or a folder, " +
 				"started with its own command on its own port, and shared with the phone. Waits until it answers. " +
-				"Free: 2 lanes at once on this computer. Pro: unlimited. Lanes on other computers (machine) are not available yet.",
+				"Free: 2 lanes at once on this computer. Pro: unlimited, and lanes on your other computers (machine): the checkout stays here, the app, setup and lane_run run there.",
 			schema: schema([]string{"name", "command"}, map[string][2]string{
 				"name":     {"string", "short lane name: lowercase, digits, dashes (e.g. main, new-checkout)"},
 				"command":  {"string", "how to start the app. The lane's port is in $PORT and replaces {port}, e.g. \"npm run dev -- --port {port}\""},
@@ -40,11 +40,20 @@ func (s *mcpServer) toolList() []tool {
 				"dir":      {"string", "project folder (default: the folder the agent runs in). With ref: any folder in the repo; the same subfolder is used in the checkout"},
 				"setup":    {"string", "command to run first in the lane's folder, e.g. \"npm install\""},
 				"port":     {"integer", "fixed port (default: a free one)"},
-				"machine":  {"string", "another computer in the chain (not available yet)"},
+				"machine":  {"string", "run it on another computer on your network (a name from machines; Pro). Edit and commit here as usual; setup, the app and lane_run run there"},
 				"env_file": {"string", "KEY=VALUE file (e.g. .env.lane) added to the lane's processes. Values are never shown to you: they appear as [secret:NAME]. Values in the project's .env and .env.local are hidden too"},
 				"copy":     {"string[]", "files or folders copied from the project into the lane's own checkout, e.g. [\"dev.db\", \".env.local\"], so each lane has its own data (lanes with ref or branch)"},
 			}),
 			run: s.toolLaneStart},
+		{name: "machines",
+			desc:   "Your other computers this localplace can run lanes on (Pro), and whether each is reachable now. Pass a name as lane_start's machine to spread versions across them.",
+			schema: schema(nil, nil),
+			run: func(json.RawMessage) (string, error) {
+				if machinesText == nil {
+					return "Lanes on other computers need localplace Pro: https://localplace.dev/pro/", nil
+				}
+				return machinesText(), nil
+			}},
 		{name: "lanes",
 			desc:   "List running lanes with their ports, links and status.",
 			schema: schema(nil, nil),
@@ -437,6 +446,12 @@ func (l *lane) summary() string {
 	} else if l.Ref != "" {
 		src = "ref " + l.Ref + " (read-only checkout at " + l.workdir + ")"
 	}
+	if l.remote != nil {
+		state = "running on " + l.remote.where() + " (edit and commit here; setup, the app and lane_run run there)"
+		if !l.running() {
+			state = "EXITED on " + l.remote.where() + " (lane_logs says why)"
+		}
+	}
 	return fmt.Sprintf("%s: port %d, %s, %s, up %s", l.Name, l.Port, src, state, time.Since(l.started).Round(time.Second))
 }
 
@@ -444,12 +459,6 @@ func (s *mcpServer) toolLaneStart(args json.RawMessage) (string, error) {
 	o, err := parse[laneOptions](args)
 	if err != nil {
 		return "", err
-	}
-	if o.Machine != "" {
-		if remoteLaneStart == nil {
-			return "", fmt.Errorf("lanes on other computers are not available yet. Run the lane on this computer (leave out machine)")
-		}
-		return remoteLaneStart(o.Machine, o)
 	}
 	l, err := s.lab.startLane(o)
 	if err != nil {
