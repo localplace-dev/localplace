@@ -149,6 +149,12 @@ func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.api(w, r)
 		return
 	}
+	if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+		page, _ := centerFiles.ReadFile("center/index.html")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, themedHTML(string(page)))
+		return
+	}
 	sub, _ := fs.Sub(centerFiles, "center")
 	http.FileServer(http.FS(sub)).ServeHTTP(w, r)
 }
@@ -187,6 +193,7 @@ type stateInfo struct {
 	CanSignIn    bool        `json:"canSignIn"`
 	AccountEmail string      `json:"accountEmail"`
 	AccountPlan  string      `json:"accountPlan"`
+	Theme        string      `json:"theme"` // "space" or "classic" (also privvy's)
 	AccountURL   string      `json:"accountURL"`
 	Shares       []shareInfo `json:"shares"`
 	Detected     []int       `json:"detected"`
@@ -319,6 +326,12 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c.restartAll() // running shares go back to the free limits
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/theme":
+		if err := setUITheme(body.Name); err != nil {
+			apiError(w, err.Error())
+			return
+		}
 		writeJSON(w, c.state())
 	case strings.HasPrefix(r.URL.Path, "/api/talk"):
 		talkAPI(w, r, body.Name, body.Room, body.Text, body.Code, body.Lane)
@@ -475,7 +488,10 @@ func (c *center) state() stateInfo {
 		}
 		out.Shares = append(out.Shares, info)
 	}
-	sort.Slice(out.Shares, func(i, j int) bool { return out.Shares[i].Port < out.Shares[j].Port })
+	out.Theme = uiTheme()
+	sort.Slice(out.Shares, func(i, j int) bool {
+		return out.Shares[i].Port < out.Shares[j].Port
+	})
 
 	// Suggest apps that are running but not shared yet. Skip our own ports.
 	ours := map[int]bool{c.port: true}

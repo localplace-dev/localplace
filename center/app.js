@@ -234,6 +234,7 @@ function render(st) {
   if (sig === last) return;
   last = sig;
   $("#edition").textContent = st.proActive ? "Pro" : "Free";
+  applyLook(st.theme || "space");
   $("#version").textContent = `Version ${st.version}`;
 
   renderAgents(st);
@@ -356,6 +357,21 @@ $("#signin-code").addEventListener("submit", (e) => {
   if (!code) return;
   act("/api/signin/verify", { email: signinEmail, code }).then(() => ($("#code").value = ""));
 });
+// The look (Space, Classic, Classic dark): one setting for localplace and
+// privvy, saved by localplace so privvy and the sidebar follow it.
+let lookNow = document.documentElement.dataset.theme || "space";
+function applyLook(t) {
+  const el = document.documentElement;
+  if (t === "space") delete el.dataset.theme; else el.dataset.theme = t;
+  if ($("#look").value !== t) $("#look").value = t;
+  if (t !== lookNow) {
+    lookNow = t;
+    const f = $("#lv-frame");
+    if (f.getAttribute("src")) f.src = f.src; // the version sidebar, in the new look
+  }
+}
+// Saved first, then shown: the version sidebar reloads from localplace in the new look.
+$("#look").addEventListener("change", (e) => act("/api/theme", { name: e.target.value }));
 $("#login").addEventListener("change", (e) => act("/api/login", { on: e.target.checked }));
 $("#quit").addEventListener("click", async () => {
   try { await api("/api/quit", {}); } catch { /* it's quitting */ }

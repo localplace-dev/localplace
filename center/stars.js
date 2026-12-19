@@ -49,6 +49,7 @@
 
   function frame(now) {
     raf = requestAnimationFrame(frame);
+    if ((document.documentElement.dataset.theme || "").startsWith("classic")) return; // hidden in the classic looks
     if (now - last < 33) return;
     last = now;
     if (!shooting && now > nextShot) {

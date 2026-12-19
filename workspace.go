@@ -288,7 +288,7 @@ func (w *workspace) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(rw, panelJS)
 	case p == "/ws/panel.css":
 		rw.Header().Set("Content-Type", "text/css; charset=utf-8")
-		fmt.Fprint(rw, panelCSS+panelSpaceCSS)
+		fmt.Fprint(rw, panelCSS+panelSpaceCSS+panelClassicCSS)
 	case strings.HasPrefix(p, "/ws/panel/") && strings.HasSuffix(p, "/act"):
 		w.act(rw, r, strings.TrimSuffix(strings.TrimPrefix(p, "/ws/panel/"), "/act"))
 	case strings.HasPrefix(p, "/ws/panel/") && strings.HasSuffix(p, "/invite.svg"):
@@ -326,7 +326,7 @@ func (w *workspace) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			thread = laneThread(l)
 		}
 		page := strings.ReplaceAll(fmt.Sprintf(panelHTML, name), "TOKEN", w.token)
-		fmt.Fprint(rw, strings.ReplaceAll(page, "THREAD", html.EscapeString(thread)))
+		fmt.Fprint(rw, themedHTML(strings.ReplaceAll(page, "THREAD", html.EscapeString(thread))))
 	default:
 		http.NotFound(rw, r)
 	}

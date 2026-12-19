@@ -45,3 +45,37 @@ button,.btn{border-radius:999px;background:rgba(255,255,255,.06)}
 .note{border-radius:14px}
 li img{border-radius:12px}
 `
+
+// classicPalettes are the two classic looks' colors (the same as
+// localplace.dev's and the command center's): light gray, and dark mode.
+const classicPalettes = `
+html[data-theme="classic"]{color-scheme:light;--k-bg:#f0f0f0;--k-panel:#ffffff;--k-fg:#000000;--k-muted:#3c3c3c;--k-border:#adadad;--k-hair:#dfdfdf;--k-link:#0066cc;--k-btn:#e1e1e1;--k-hover:#e5f1fb;--k-focus:#0078d7}
+html[data-theme="classic-dark"]{color-scheme:dark;--k-bg:#202020;--k-panel:#2b2b2b;--k-fg:#ffffff;--k-muted:#c5c5c5;--k-border:#555555;--k-hair:#3a3a3a;--k-link:#60cdff;--k-btn:#373737;--k-hover:#424242;--k-focus:#60cdff}
+`
+
+// panelClassicCSS goes after panelSpaceCSS: the classic looks for the lane
+// panel (privvy's sidebar), All lanes and the merge page, when the person
+// picked one (the page's <html data-theme>, see themedHTML).
+const panelClassicCSS = classicPalettes + `
+html[data-theme^=classic]{--fg:var(--k-fg);--muted:var(--k-muted);--bg:var(--k-bg);--card:var(--k-panel);--line:var(--k-border);--acc:var(--k-link);--you:var(--k-link);--ok:#3aa53a;--bad:#d13438;background:var(--k-bg)}
+html[data-theme^=classic] body{background:var(--k-bg);color:var(--k-fg);font-family:"Segoe UI",Tahoma,system-ui,sans-serif}
+html[data-theme^=classic] a{color:var(--k-link)}
+html[data-theme^=classic] header{background:var(--k-panel);border-bottom:1px solid var(--k-hair);-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-theme^=classic] :is(section,details,.card,table){background:var(--k-panel);border:1px solid var(--k-border);border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-theme^=classic] h2{color:var(--k-fg)}
+html[data-theme^=classic] textarea,html[data-theme^=classic] input{border-radius:0;background:var(--k-panel);border:1px solid var(--k-border);color:var(--k-fg)}
+html[data-theme^=classic] button{border-radius:0;height:28px;background:var(--k-btn);border:1px solid var(--k-border);color:var(--k-fg)}
+html[data-theme^=classic] button:hover{background:var(--k-hover);border-color:var(--k-focus)}
+html[data-theme^=classic] :is(#send,.go){background:var(--k-btn);border:2px solid var(--k-focus);color:var(--k-fg)}
+html[data-theme^=classic] .confirm{background:var(--k-btn);border:2px solid #3aa53a;color:var(--k-fg)}
+html[data-theme^=classic] .pill{background:var(--k-btn);border:1px solid var(--k-border);border-radius:0}
+html[data-theme^=classic] .views button{border-radius:0;border:1px solid transparent;background:transparent;color:var(--k-muted)}
+html[data-theme^=classic] .views button.on{background:var(--k-panel);border-color:var(--k-border);color:var(--k-fg)}
+html[data-theme^=classic] .talklog li{background:var(--k-bg);border-radius:0;border:1px solid var(--k-hair)}
+html[data-theme^=classic] .talklog li.mine{background:var(--k-hover)}
+html[data-theme^=classic] :is(li img,td img,#inv img,#tqr){border-radius:0}
+html[data-theme^=classic] th{background:var(--k-bg);-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-theme^=classic] :is(th,td){border-bottom:1px solid var(--k-hair);border-right:1px solid var(--k-hair)}
+html[data-theme^=classic] td.sec{background:var(--k-hover);color:var(--k-fg)}
+html[data-theme^=classic] :focus-visible{outline:1px dotted var(--k-fg);outline-offset:2px}
+`

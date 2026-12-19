@@ -340,7 +340,7 @@ func (w *workspace) serveCompare(rw http.ResponseWriter, r *http.Request, p stri
 	page := func(html string) {
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 		rw.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'")
-		io.WriteString(rw, strings.ReplaceAll(html, "TOKEN", w.token))
+		io.WriteString(rw, themedHTML(strings.ReplaceAll(html, "TOKEN", w.token)))
 	}
 	switch p {
 	case "/ws/compare":
@@ -356,7 +356,7 @@ func (w *workspace) serveCompare(rw http.ResponseWriter, r *http.Request, p stri
 		io.WriteString(rw, compareJS)
 	case "/ws/compare.css":
 		rw.Header().Set("Content-Type", "text/css; charset=utf-8")
-		io.WriteString(rw, panelCSS+compareCSS+panelSpaceCSS)
+		io.WriteString(rw, panelCSS+compareCSS+panelSpaceCSS+panelClassicCSS)
 	default:
 		http.NotFound(rw, r)
 	}

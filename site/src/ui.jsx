@@ -65,21 +65,24 @@ export function Cmd({ children, copy = true }) {
   );
 }
 
-// The site's look: the space theme, or "classic" (plain desktop gray). The
-// choice is kept in this browser only; theme.js applies it before drawing.
+// The site's look: space (the default), classic (plain desktop gray) or
+// classic dark. Kept in this browser only; theme.js applies it before drawing.
 function ThemeSwitch() {
-  const [classic, setClassic] = useState(() => document.documentElement.dataset.theme === "classic");
-  const flip = () => {
-    const next = !classic;
+  const [look, setLook] = useState(() => document.documentElement.dataset.theme || "space");
+  const pick = (e) => {
+    const next = e.target.value;
     const el = document.documentElement;
-    if (next) { el.dataset.theme = "classic"; el.style.colorScheme = "light"; } else { delete el.dataset.theme; el.style.colorScheme = ""; }
-    try { localStorage.setItem("lp-theme", next ? "classic" : "space"); } catch (e) { /* storage off */ }
-    setClassic(next);
+    if (next === "space") { delete el.dataset.theme; el.style.colorScheme = ""; }
+    else { el.dataset.theme = next; el.style.colorScheme = next === "classic" ? "light" : "dark"; }
+    try { localStorage.setItem("lp-theme", next); } catch (err) { /* storage off */ }
+    setLook(next);
   };
   return (
-    <button type="button" className="theme-switch" onClick={flip} title={classic ? "Back to the space look" : "The plain desktop look"} aria-pressed={classic}>
-      {classic ? "Space" : "Classic"}
-    </button>
+    <select className="theme-switch" value={look} onChange={pick} aria-label="Look" title="The site's look">
+      <option value="space">✦ Space</option>
+      <option value="classic">☀ Classic</option>
+      <option value="classic-dark">☾ Classic dark</option>
+    </select>
   );
 }
 
