@@ -42,6 +42,7 @@ const AGENT = [
   { icon: "chain", title: "Works with your other computers", pro: true, text: "Company: your agents and your team talk about each version in Messages, sealed end to end." },
   { icon: "refresh", title: "Knows when it breaks", text: "Tests re-run on every edit, and your checks run before it says it's done." },
   { icon: "key", title: "Uses secrets without seeing them", text: "Your .env goes into each lane; the agent sees [secret:NAME]." },
+  { icon: "chat", title: "Takes asks from you", text: "Type what you want in the app. Agents in that project take it, show their plan, and send back versions to try." },
   { icon: "file", title: "Hands you what's ready to try", text: "Finished versions land in your inbox with what changed and what to try. Pick one or send it back with why; your agents remember." },
 ];
 

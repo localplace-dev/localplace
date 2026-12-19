@@ -42,6 +42,23 @@
 <main>
   <p id="error" class="error" role="alert" hidden></p>
 
+  <section class="card" id="ask" data-page="inbox">
+    <div class="card-head"><h2>What do you want?</h2><span class="muted small">your agents build it as versions</span></div>
+    <form id="ask-form" class="ask-form">
+      <label for="ask-text" class="sr">What you want</label>
+      <textarea id="ask-text" rows="2" maxlength="2000" placeholder="e.g. Make checkout feel faster on phones"></textarea>
+      <div class="ask-row">
+        <label for="ask-project" class="sr">Project</label>
+        <select id="ask-project" class="look"></select>
+        <input id="ask-root" placeholder="Project folder, e.g. /Users/you/code/shop" autocomplete="off" hidden>
+        <span class="gap"></span>
+        <button type="submit">Ask</button>
+      </div>
+      <p id="ask-hint" class="hint muted small" hidden></p>
+    </form>
+    <ul id="ask-list" class="ask-list"></ul>
+  </section>
+
   <section class="card" id="inbox" data-page="inbox">
     <div class="card-head"><h2>Ready to try</h2><span class="muted small" id="inbox-sub"></span></div>
     <div id="inbox-list"></div>

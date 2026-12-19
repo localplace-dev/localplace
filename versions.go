@@ -40,8 +40,9 @@ type savedVersion struct {
 	EnvFile string     `json:"envFile,omitempty"`
 	Copy    []string   `json:"copy,omitempty"`
 	Ready   readyInfo  `json:"ready"`
-	Commit  string     `json:"commit"` // the branch's commit when it was saved
-	Dirty   bool       `json:"dirty"`  // had uncommitted changes then: those aren't kept
+	Ask     string     `json:"ask,omitempty"` // the ask it answers
+	Commit  string     `json:"commit"`        // the branch's commit when it was saved
+	Dirty   bool       `json:"dirty"`         // had uncommitted changes then: those aren't kept
 	Pass    int        `json:"pass"`
 	Fail    int        `json:"fail"`
 	Change  string     `json:"change"`
@@ -126,7 +127,10 @@ func (l *lane) save() (*savedVersion, error) {
 		return nil, errors.New("only lanes started with branch can be kept after the session")
 	}
 	commit, _ := git(l.repo, "rev-parse", "--short", "refs/heads/"+l.Branch)
-	v := &savedVersion{ID: versionID(l.root(), l.Name), Root: l.root(), Project: filepath.Base(l.root()), Name: l.Name, Branch: l.Branch,
+	l.mu.Lock()
+	askID := l.ask
+	l.mu.Unlock()
+	v := &savedVersion{Ask: askID, ID: versionID(l.root(), l.Name), Root: l.root(), Project: filepath.Base(l.root()), Name: l.Name, Branch: l.Branch,
 		Dir: l.Dir, Command: l.Command, Setup: l.Setup, EnvFile: l.EnvFile, Copy: l.Copy, Ready: *r, Commit: commit,
 		Dirty: l.dirty(), Change: l.diffSize(), Saved: time.Now().UnixMilli()}
 	if v.Dir == "" {
@@ -171,6 +175,9 @@ func (l *lane) takeOver() {
 	if head, _ := git(l.repo, "rev-parse", "--short", "refs/heads/"+l.Branch); head == v.Commit {
 		l.add(iteration{Kind: "ready", What: v.Ready.Summary, Detail: v.Ready.Try, OK: true, By: "agent"})
 	}
+	l.mu.Lock()
+	l.ask = v.Ask
+	l.mu.Unlock()
 	os.Remove(versionPath(v.ID))
 }
 
@@ -307,5 +314,6 @@ func decideSaved(id string, picked bool, why string) error {
 		return err
 	}
 	appVersions.stop(id)
+	askVersionDecided(v.Ask, v.Name, picked)
 	return saveVersion(v)
 }

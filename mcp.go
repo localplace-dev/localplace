@@ -43,6 +43,7 @@ type mcpServer struct {
 	tools []tool
 	meter *meter
 	talk  *talkWatch
+	asks  askWatch // asks from the app this session has heard
 
 	browserMu sync.Mutex
 	browser   *browserCtl // the agent's privvy window (privvy_* tools)
@@ -64,7 +65,10 @@ branches yourself; when a lane is ready, commit it (lane_commit), run the projec
 commit (lane_checks), then lane_ready (what it changes, what to try): it goes in the user's inbox
 in the localplace app, where they try it and pick it or say it needs work, with why. Those calls are
 kept in .localplace/decisions.md: call brief at the start of a session to see what was already
-picked or rejected and why, and don't repeat a rejected approach. Free: lanes on this
+picked or rejected and why, and don't repeat a rejected approach. The user can also ask for work
+in the app: asks for this project arrive at the end of a reply (or list them with asks). Take one
+with ask_take (your plan, in a sentence), build versions for it, and lane_ready each with ask: its id;
+their pick finishes the ask. Free: lanes on this
 computer (2 at a time) and one phone per app. localplace Pro: unlimited lanes and more devices.
 To use a page yourself, the way you'd use Chrome, use the privvy tools in a real privvy window the
 user can watch: privvy_open (a lane, port or any URL; new_tab for another tab), privvy_act (click,
@@ -204,6 +208,9 @@ func (s *mcpServer) handle(m rpcMsg) {
 		}
 		if notes := s.talk.take(); len(notes) > 0 {
 			content = append(content, map[string]any{"type": "text", "text": "Messages:\n- " + strings.Join(notes, "\n- ")})
+		}
+		if msgs := s.asks.take(s.roots()); len(msgs) > 0 {
+			content = append(content, map[string]any{"type": "text", "text": "New asks from the user, typed in the localplace app (take one with ask_take, build versions in lanes, lane_ready with its ask id):\n- " + strings.Join(msgs, "\n- ")})
 		}
 		if msgs := s.lab.takeEvents(); len(msgs) > 0 {
 			content = append(content, map[string]any{"type": "text", "text": "Lane events (localplace is watching):\n- " + strings.Join(msgs, "\n- ")})

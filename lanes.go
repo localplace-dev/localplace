@@ -97,6 +97,7 @@ type lane struct {
 	joinCode  string             // the end-to-end join code while it's open (Pro, Company)
 	merged    string             // set once the person merged it or opened a PR (merge.go)
 	checks    *checkRun          // the last run of the project's checks (checks.go)
+	ask       string             // the ask this version answers (asks.go), from lane_ready
 	seq       int
 	started   time.Time
 	exited    chan struct{}

@@ -205,6 +205,8 @@ type stateInfo struct {
 	Agents    []agentInfo        `json:"agents"`
 	Decisions []projectDecisions `json:"decisions"` // the inbox's Decided list
 	Saved     []*savedVersion    `json:"saved"`     // ready versions kept after their agent session
+	Asks      []*askItem         `json:"asks"`      // what you asked for, newest first
+	Projects  []askProject       `json:"projects"`  // where you can ask
 	Savings   *savingsInfo       `json:"savings"`
 	Devices   []pairedDevice     `json:"devices"`
 	Circuit   any                `json:"circuit"` // Pro: setup and live status
@@ -235,6 +237,7 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		Text  string `json:"text"`
 		Lane  string `json:"lane"`
 		Act   string `json:"act"`
+		Root  string `json:"root"`
 	}
 	if r.Method == http.MethodPost {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 40<<10)).Decode(&body); err != nil {
@@ -282,6 +285,23 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && r.URL.Path == "/api/lane-act":
 		// The inbox's Pick / Needs work, passed to the agent session that runs the lane.
 		if err := laneAct(body.Port, body.Act, body.Text); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/ask":
+		if _, err := newAsk(body.Root, body.Text); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/ask-cancel":
+		if _, err := updateAsk(body.ID, func(a *askItem) error {
+			if a.Status != "done" {
+				a.Status = "cancelled"
+			}
+			return nil
+		}); err != nil {
 			apiError(w, err.Error())
 			return
 		}
@@ -509,6 +529,7 @@ func (c *center) state() stateInfo {
 	}
 	out.Decisions = inboxDecisions(dirs)
 	out.Saved = inboxSaved(out.Agents)
+	out.Asks, out.Projects = inboxAsks(out.Agents, dirs)
 	out.Limits = limitsInfo{Lanes: laneLimit(), Privvy: privvyLimit(), Look: lookLimit()}
 	if proCircuitInfo != nil {
 		out.Circuit = proCircuitInfo()

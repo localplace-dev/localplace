@@ -159,6 +159,7 @@ export function Icon({ name }) {
     chain: <><circle cx="5" cy="12" r="2.5" /><circle cx="12" cy="12" r="2.5" /><circle cx="19" cy="12" r="2.5" /><line x1="7.5" y1="12" x2="9.5" y2="12" /><line x1="14.5" y1="12" x2="16.5" y2="12" /></>,
     shield: <><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /></>,
     check: <><polyline points="5 12.5 10 17 19 7" /></>,
+    chat: <><path d="M4 5h16v11H9l-5 4z" /><line x1="8" y1="9" x2="16" y2="9" /><line x1="8" y1="12" x2="13" y2="12" /></>,
     lanes: <><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="11" cy="18" r="1.6" /></>,
     compare: <><rect x="3" y="5" width="7" height="14" rx="1.5" /><rect x="14" y="5" width="7" height="14" rx="1.5" /><path d="M10 9h4M10 15h4" /></>,
     split: <><path d="M3 12h5l4-6h9M8 12l4 6h9M3 12h18" /></>,

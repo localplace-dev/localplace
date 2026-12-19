@@ -3,6 +3,7 @@
 
 const $ = (s) => document.querySelector(s);
 let busy = false;
+let lastState = null; // the newest state, for handlers outside render
 let last = ""; // redraw only when something changed, so clicks never land on a button being replaced
 
 async function api(path, body) {
@@ -240,6 +241,8 @@ function render(st) {
   renderAgents(st);
   renderNav(st);
   renderInbox(st);
+  lastState = st;
+  renderAsk(st);
   renderCircuit(st);
   renderSavings(st);
   renderDevices(st);
@@ -606,6 +609,76 @@ function renderInbox(st) {
     el("ul", { className: "dec-list" }, ...d.lines.map((t) => el("li", { className: /: Picked:|^\d{4}-\d\d-\d\d: Picked/.test(t) ? "ok" : /Needs work:/.test(t) ? "bad" : "", textContent: t }))),
   ]));
 }
+
+// Ask: what you want, for a project. Agents working there hear it, take it
+// and build versions; those land above in Ready to try.
+let askProjectsSig = "";
+let askPicked = false; // you chose a project yourself
+let askListSig = "";
+
+function renderAsk(st) {
+  const projects = st.projects || [];
+  const sel = $("#ask-project");
+  const psig = JSON.stringify(projects);
+  if (psig !== askProjectsSig) {
+    askProjectsSig = psig;
+    const was = askPicked ? sel.value : null; // until you choose, the first project (one with an agent working) is it
+    sel.replaceChildren(...projects.map((p) => el("option", { value: p.root, textContent: p.name + (p.agent ? " · agent working" : ""), title: p.root })),
+      el("option", { value: "", textContent: projects.length ? "Another folder…" : "Pick a folder…" }));
+    if (was !== null && [...sel.options].some((o) => o.value === was)) sel.value = was;
+    else sel.selectedIndex = 0;
+    askHint(st);
+  }
+  const asks = st.asks || [];
+  const sig = JSON.stringify(asks.map((a) => [a.id, a.status, a.plan, a.versions, a.picked])) + psig + JSON.stringify((st.saved || []).map((v) => v.ask)) +
+    JSON.stringify(allLanes(st).map((l) => [l.name, !!l.ready]));
+  if (sig === askListSig) return;
+  askListSig = sig;
+  const readyNames = new Set(allLanes(st).filter((l) => l.ready).map((l) => l.name).concat((st.saved || []).map((v) => v.name)));
+  $("#ask-list").replaceChildren(...asks.map((a) => {
+    const vs = a.versions || [];
+    const waiting = vs.filter((n) => readyNames.has(n)).length;
+    let state, dot = "wait";
+    if (a.status === "done") { state = [el("b", { textContent: "Done" }), ` · you picked ${a.picked}`]; dot = "ok"; }
+    else if (waiting) { state = [el("b", { textContent: `${waiting} version${waiting > 1 ? "s" : ""} ready to try` }), " above"]; dot = "ok"; }
+    else if (a.status === "taken") { state = [el("b", { textContent: "An agent is on it" }), a.plan ? `: ${a.plan}` : ""]; }
+    else if ((st.projects || []).some((p) => p.agent && p.root === a.root)) state = ["The agent in ", el("b", { textContent: a.project }), " sees this on its next step"];
+    else state = ["Waiting for an agent in ", el("b", { textContent: a.project })];
+    const body = el("div", { className: "ask-body" }, el("div", { className: "ask-text", textContent: a.text }),
+      el("div", { className: "ask-state" }, ...state, " · ", agoSpan(a.created)));
+    const li = el("li", { className: "ask-item " + a.status }, el("span", { className: "dot " + dot }), body);
+    if (a.status !== "done") {
+      const x = el("button", { type: "button", className: "ghost small", textContent: "Cancel" });
+      x.onclick = () => act("/api/ask-cancel", { id: a.id });
+      li.append(x);
+    }
+    return li;
+  }));
+}
+
+function askHint(st) {
+  const sel = $("#ask-project");
+  const other = sel.value === "";
+  $("#ask-root").hidden = !other;
+  const p = (st.projects || []).find((x) => x.root === sel.value);
+  const hint = $("#ask-hint");
+  if (p && !p.agent) {
+    const line = "Check localplace asks and work on them.";
+    hint.replaceChildren(`No agent is working in ${p.name} right now. Your ask waits here. When you start one there, tell it: “${line}”`, copyButton(line));
+    hint.hidden = false;
+  } else hint.hidden = true;
+}
+
+$("#ask-project").addEventListener("change", () => { askPicked = true; askHint(lastState || {}); });
+$("#ask-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("#ask-text").value.trim();
+  const root = $("#ask-project").value || $("#ask-root").value.trim();
+  if (!text) return $("#ask-text").focus();
+  if (!root) return showError("Pick the project this is for, or type its folder.");
+  await act("/api/ask", { root, text });
+  if ($("#error").hidden) { $("#ask-text").value = ""; $("#ask-root").value = ""; }
+});
 
 // Agent talk: its own loop, so typing a message never loses to a redraw.
 const talkViews = new Map(); // room id -> {box, log, last}

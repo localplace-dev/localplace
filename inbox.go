@@ -82,6 +82,10 @@ func (b *lab) decide(l *lane, picked bool, why string) {
 	}
 	appendDecision(l.root(), line)
 	os.Remove(versionPath(versionID(l.root(), l.Name))) // the agent hears it now: nothing to keep for later
+	l.mu.Lock()
+	askID := l.ask
+	l.mu.Unlock()
+	askVersionDecided(askID, l.Name, picked)
 	msg := fmt.Sprintf("picked lane %s as the version to keep", l.Name)
 	if !picked {
 		msg = fmt.Sprintf("marked lane %s as needs work", l.Name)
@@ -105,7 +109,7 @@ func (l *lane) lastReady() string {
 }
 
 func (s *mcpServer) toolLaneReady(args json.RawMessage) (string, error) {
-	a, err := parse[struct{ Name, Summary, Try string }](args)
+	a, err := parse[struct{ Name, Summary, Try, Ask string }](args)
 	if err != nil {
 		return "", err
 	}
@@ -116,6 +120,25 @@ func (s *mcpServer) toolLaneReady(args json.RawMessage) (string, error) {
 	summary, try := cleanText(a.Summary, 300), cleanText(a.Try, 500)
 	if summary == "" {
 		return "", fmt.Errorf("summary is required: what this version changes, in a sentence")
+	}
+	if a.Ask != "" {
+		if _, err := updateAsk(a.Ask, func(k *askItem) error {
+			for _, v := range k.Versions {
+				if v == l.Name {
+					return nil
+				}
+			}
+			k.Versions = append(k.Versions, l.Name)
+			if k.Status == "open" {
+				k.Status, k.Taken = "taken", time.Now().UnixMilli()
+			}
+			return nil
+		}); err != nil {
+			return "", err
+		}
+		l.mu.Lock()
+		l.ask = a.Ask
+		l.mu.Unlock()
 	}
 	l.add(iteration{Kind: "ready", What: summary, Detail: try, OK: true, By: "agent"})
 	out := "Lane " + a.Name + " is in the person's inbox in the localplace app, ready to try. " +

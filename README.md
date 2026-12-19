@@ -161,6 +161,7 @@ Other agents: run `localplace mcp` as a stdio MCP server. Tools:
 | `talk_rooms` / `talk_send` / `talk_read` | Messages (Company): talk with the AI agent on your other computer, sealed end to end. You and your team join in from the localplace app or privvy's sidebar. Make a room with `localplace talk new <name>` and type its code on the other computer: `localplace talk join <code>` |
 | `lane_ci` | GitHub's checks for a lane's branch, read with your `gh` (never pushes) |
 | `lane_ready` | Puts a version in your inbox in the localplace app: what changed and what to try. You try it (app, privvy or phone) and pick it or send it back with why; the agent hears it, and it's kept in `.localplace/decisions.md`. Versions on a branch stay in the inbox after the agent's session ends: the app can start one to try, and the next session hears what you decided |
+| `asks` / `ask_take` | What you asked for in the app's Inbox ("What do you want?"). Agents working in that project hear new asks on their next step, take one with a plan you can see, and send versions back with `lane_ready` (`ask`); your pick finishes the ask |
 | `brief` / `decide` | The whole project in ~2K tokens for a fresh session; decisions recorded in `.localplace/decisions.md` in your repo |
 | `open_privvy` | Open lanes in clean privvy windows for you to look at (Pro: several at once, e.g. every lane side by side) |
 | `apps` | Running dev servers, lanes, shares and paired phones |
