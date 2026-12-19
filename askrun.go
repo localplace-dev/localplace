@@ -37,7 +37,10 @@ type runnerConfig struct {
 	On      bool   `json:"on"`
 	Agent   string `json:"agent,omitempty"`   // claude (default), codex or custom
 	Command string `json:"command,omitempty"` // your own command instead of Claude Code; the prompt is in $LOCALPLACE_PROMPT
+	Review  bool   `json:"review,omitempty"`  // start an agent to review each version that lands in the inbox
 }
+
+var runnerEvery = 10 * time.Second // how often the app looks for asks and versions to start agents for
 
 const (
 	maxAskRuns = 2             // at once
@@ -111,14 +114,19 @@ Don't merge, push, publish, or change files outside the lanes. Don't sign in to 
 
 // askCommand builds the command for a run.
 func askCommand(a *askItem, cfg runnerConfig) (*exec.Cmd, string, error) {
-	prompt := askPrompt(a)
-	env := append(os.Environ(), "PATH="+loginPATH(), "LOCALPLACE_PROMPT="+prompt, "LOCALPLACE_ASK="+a.ID)
+	return agentCommand(askPrompt(a), a.Root, cfg, "LOCALPLACE_ASK="+a.ID)
+}
+
+// agentCommand starts the chosen agent in root with prompt.
+func agentCommand(prompt, root string, cfg runnerConfig, extra ...string) (*exec.Cmd, string, error) {
+	env := append(os.Environ(), "PATH="+loginPATH(), "LOCALPLACE_PROMPT="+prompt)
+	env = append(env, extra...)
 	if cfg.Agent == "custom" || (cfg.Agent == "" && cfg.Command != "") {
 		if cfg.Command == "" {
 			return nil, "", errors.New("set your agent command first")
 		}
 		c := shellCommand(context.Background(), cfg.Command)
-		c.Dir, c.Env = a.Root, env
+		c.Dir, c.Env = root, env
 		return c, "your command", nil
 	}
 	if cfg.Agent == "codex" {
@@ -129,7 +137,7 @@ func askCommand(a *askItem, cfg runnerConfig) (*exec.Cmd, string, error) {
 			return nil, "", errors.New("connect Codex to localplace first (Settings, Your AI agents)")
 		}
 		c := shellCommand(context.Background(), `codex exec --sandbox workspace-write "$LOCALPLACE_PROMPT"`)
-		c.Dir, c.Env = a.Root, env
+		c.Dir, c.Env = root, env
 		return c, "Codex", nil
 	}
 	claude := claudePath()
@@ -140,8 +148,15 @@ func askCommand(a *askItem, cfg runnerConfig) (*exec.Cmd, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	mcp, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"localplace": map[string]any{"command": self, "args": []string{"mcp"}}}})
+	server := map[string]any{"command": self, "args": []string{"mcp"}}
 	cfgFile := filepath.Join(configDir(), "ask-agent-mcp.json")
+	for _, e := range extra {
+		if role, ok := strings.CutPrefix(e, "LOCALPLACE_ROLE="); ok {
+			server["env"] = map[string]string{"LOCALPLACE_ROLE": role}
+			cfgFile = filepath.Join(configDir(), "ask-agent-mcp-"+role+".json")
+		}
+	}
+	mcp, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"localplace": server}})
 	if err := os.WriteFile(cfgFile, mcp, 0o600); err != nil {
 		return nil, "", err
 	}
@@ -153,7 +168,7 @@ func askCommand(a *askItem, cfg runnerConfig) (*exec.Cmd, string, error) {
 		"--strict-mcp-config", "--mcp-config", cfgFile,
 		"--allowedTools", "mcp__localplace",
 		"--add-dir", lanes)
-	c.Dir, c.Env = a.Root, env
+	c.Dir, c.Env = root, env
 	return c, "Claude Code", nil
 }
 
@@ -176,32 +191,47 @@ func (r *askRunner) start(id string) error {
 	if a.Status == "done" || a.Status == "cancelled" {
 		return fmt.Errorf("that ask is %s", a.Status)
 	}
+	return r.launch(id, askLogPath(id), a.Root, func() (*exec.Cmd, string, error) { return askCommand(a, loadRunner()) },
+		func(run *askRun) { updateAsk(id, func(k *askItem) error { k.Run = run; return nil }) },
+		func(how string) {
+			updateAsk(id, func(k *askItem) error {
+				if k.Run != nil {
+					k.Run.Ended, k.Run.Exit = time.Now().UnixMilli(), how
+				}
+				return nil
+			})
+		})
+}
+
+// launch runs one agent under key (an ask id, or review: and a version
+// id), logging to logPath, within the limits shared by asks and reviews.
+func (r *askRunner) launch(key, logPath, dir string, build func() (*exec.Cmd, string, error), started func(*askRun), ended func(how string)) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.runs[id] != nil {
+	if r.runs[key] != nil {
 		return nil
 	}
 	if len(r.runs) >= maxAskRuns {
-		return fmt.Errorf("%d agents are already running for asks; wait for one to finish", maxAskRuns)
+		return fmt.Errorf("%d agents localplace started are already running; wait for one to finish", maxAskRuns)
 	}
-	c, by, err := askCommand(a, loadRunner())
+	c, by, err := build()
 	if err != nil {
 		return err
 	}
-	os.MkdirAll(filepath.Dir(askLogPath(id)), 0o700)
-	logf, err := os.OpenFile(askLogPath(id), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	os.MkdirAll(filepath.Dir(logPath), 0o700)
+	logf, err := os.OpenFile(logPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(logf, "localplace started %s for ask %s at %s, in %s\n\n", by, id, time.Now().Format("Jan 2 15:04"), a.Root)
+	fmt.Fprintf(logf, "localplace started %s (%s) at %s, in %s\n\n", by, key, time.Now().Format("Jan 2 15:04"), dir)
 	c.Stdout, c.Stderr = logf, logf
 	setProcessGroup(c)
 	if err := c.Start(); err != nil {
 		logf.Close()
 		return fmt.Errorf("couldn't start the agent: %v", err)
 	}
-	r.runs[id] = c
-	updateAsk(id, func(k *askItem) error { k.Run = &askRun{Started: time.Now().UnixMilli(), By: by}; return nil })
+	r.runs[key] = c
+	started(&askRun{Started: time.Now().UnixMilli(), By: by})
 	go func() {
 		done := make(chan error, 1)
 		go func() { done <- c.Wait() }()
@@ -219,18 +249,13 @@ func (r *askRunner) start(id string) error {
 		}
 		logf.Close()
 		r.mu.Lock()
-		if r.runs[id] == c {
-			delete(r.runs, id)
+		if r.runs[key] == c {
+			delete(r.runs, key)
 		} else {
 			how = "stopped"
 		}
 		r.mu.Unlock()
-		updateAsk(id, func(k *askItem) error {
-			if k.Run != nil {
-				k.Run.Ended, k.Run.Exit = time.Now().UnixMilli(), how
-			}
-			return nil
-		})
+		ended(how)
 	}()
 	return nil
 }
@@ -313,8 +338,9 @@ func (r *askRunner) loop(quit <-chan struct{}) {
 			})
 		}
 	}
+	endStaleReviewRuns()
 	reapLanes() // lanes left by sessions that ended while localplace was closed
-	t := time.NewTicker(10 * time.Second)
+	t := time.NewTicker(runnerEvery)
 	defer t.Stop()
 	for {
 		select {
@@ -323,6 +349,7 @@ func (r *askRunner) loop(quit <-chan struct{}) {
 		case <-t.C:
 			reapLanes()
 			r.tick()
+			r.reviewTick()
 		}
 	}
 }

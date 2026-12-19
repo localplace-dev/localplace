@@ -203,19 +203,20 @@ type stateInfo struct {
 	LoginSupport bool        `json:"loginSupported"`
 	HasPrivvy    bool        `json:"hasPrivvy"`
 
-	Agents    []agentInfo        `json:"agents"`
-	Decisions []projectDecisions `json:"decisions"` // the inbox's Decided list
-	Saved     []*savedVersion    `json:"saved"`     // ready versions kept after their agent session
-	Asks      []*askItem         `json:"asks"`      // what you asked for, newest first
-	Projects  []askProject       `json:"projects"`  // where you can ask
-	AskAgent  askAgentInfo       `json:"askAgent"`  // starting an agent for new asks
-	Connect   []agentTarget      `json:"connect"`   // AI agents here and whether they have localplace
-	Rules     []projectRules     `json:"rules"`     // your rules, per project
-	Suggested []ruleSuggestion   `json:"suggested"` // rules agents suggested, waiting for you
-	Savings   *savingsInfo       `json:"savings"`
-	Devices   []pairedDevice     `json:"devices"`
-	Circuit   any                `json:"circuit"` // Pro: setup and live status
-	Limits    limitsInfo         `json:"limits"`
+	Agents    []agentInfo           `json:"agents"`
+	Decisions []projectDecisions    `json:"decisions"` // the inbox's Decided list
+	Saved     []*savedVersion       `json:"saved"`     // ready versions kept after their agent session
+	Asks      []*askItem            `json:"asks"`      // what you asked for, newest first
+	Projects  []askProject          `json:"projects"`  // where you can ask
+	AskAgent  askAgentInfo          `json:"askAgent"`  // starting an agent for new asks
+	Reviewing map[string]reviewInfo `json:"reviewing"` // reviewer runs localplace started, by version id
+	Connect   []agentTarget         `json:"connect"`   // AI agents here and whether they have localplace
+	Rules     []projectRules        `json:"rules"`     // your rules, per project
+	Suggested []ruleSuggestion      `json:"suggested"` // rules agents suggested, waiting for you
+	Savings   *savingsInfo          `json:"savings"`
+	Devices   []pairedDevice        `json:"devices"`
+	Circuit   any                   `json:"circuit"` // Pro: setup and live status
+	Limits    limitsInfo            `json:"limits"`
 }
 
 func (c *center) api(w http.ResponseWriter, r *http.Request) {
@@ -231,18 +232,19 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var body struct {
-		Port  int    `json:"port"`
-		ID    string `json:"id"`
-		On    bool   `json:"on"`
-		Key   string `json:"key"`
-		Email string `json:"email"`
-		Code  string `json:"code"`
-		Name  string `json:"name"`
-		Room  string `json:"room"`
-		Text  string `json:"text"`
-		Lane  string `json:"lane"`
-		Act   string `json:"act"`
-		Root  string `json:"root"`
+		Port   int    `json:"port"`
+		ID     string `json:"id"`
+		On     bool   `json:"on"`
+		Key    string `json:"key"`
+		Email  string `json:"email"`
+		Code   string `json:"code"`
+		Name   string `json:"name"`
+		Room   string `json:"room"`
+		Text   string `json:"text"`
+		Lane   string `json:"lane"`
+		Act    string `json:"act"`
+		Root   string `json:"root"`
+		Review *bool  `json:"review"`
 	}
 	if r.Method == http.MethodPost {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 40<<10)).Decode(&body); err != nil {
@@ -347,7 +349,11 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/ask-agent":
 		rc := loadRunner()
-		rc.On, rc.Command = body.On, body.Text
+		if body.Review != nil { // the reviewer switch alone
+			rc.Review = *body.Review
+		} else {
+			rc.On, rc.Command = body.On, body.Text
+		}
 		if body.Act != "" {
 			rc.Agent = body.Act
 		}
@@ -364,6 +370,16 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/ask-stop":
 		asker.stop(body.ID)
+		writeJSON(w, c.state())
+	case r.Method == http.MethodGet && r.URL.Path == "/api/review-log":
+		text, err := reviewLog(r.URL.Query().Get("id"))
+		if err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, map[string]string{"log": text})
+	case r.Method == http.MethodPost && r.URL.Path == "/api/review-stop":
+		asker.stop("review:" + body.ID)
 		writeJSON(w, c.state())
 	case r.Method == http.MethodGet && r.URL.Path == "/api/ask-log":
 		text, err := askLog(r.URL.Query().Get("id"))
@@ -623,7 +639,8 @@ func (c *center) state() stateInfo {
 	}
 	out.Suggested = loadSuggestions()
 	rc := loadRunner()
-	out.AskAgent = askAgentInfo{On: rc.On, Command: rc.Command, Agent: rc.Agent, Claude: claudePath() != ""}
+	out.AskAgent = askAgentInfo{On: rc.On, Command: rc.Command, Agent: rc.Agent, Claude: claudePath() != "", Review: rc.Review}
+	out.Reviewing = reviewRunsFor()
 	out.Limits = limitsInfo{Lanes: laneLimit(), Privvy: privvyLimit(), Look: lookLimit()}
 	if proCircuitInfo != nil {
 		out.Circuit = proCircuitInfo()
@@ -873,6 +890,7 @@ type askAgentInfo struct {
 	Command string `json:"command"`
 	Agent   string `json:"agent"`
 	Claude  bool   `json:"claude"` // Claude Code is installed
+	Review  bool   `json:"review"` // start a reviewer for each version that lands in the inbox
 }
 
 type projectRules struct {

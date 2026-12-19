@@ -497,7 +497,7 @@ function tryCard(l, st) {
       el("p", { className: "muted small", textContent: "Scan with your phone's camera (same Wi-Fi) to try it there. Votes from phones show on this card; the pick is yours, here." })));
   }
 
-  proofBlock(card, l.key, l.proof, l.ready.shot, l.reviews);
+  proofBlock(card, l.key, l.proof, l.ready.shot, l.reviews, l.version);
   decideRow(card, l.key, l.project, (action, text, rule) => act("/api/lane-act", { port: l.port, act: action, text, on: rule }));
   return card;
 }
@@ -505,7 +505,7 @@ function tryCard(l, st) {
 // What comes with a version: risk first, then the screenshot, tests,
 // files, how it meets your rules, and other agents' reviews.
 const shotBig = new Set();
-function proofBlock(card, key, p, shot, reviews) {
+function proofBlock(card, key, p, shot, reviews, vid) {
   if (!p) return;
   if ((p.risk || []).length) {
     card.querySelector(".try-top").after(el("p", { className: "try-risk", textContent: "Look closer: touches " + p.risk.join(", ") }));
@@ -542,6 +542,38 @@ function proofBlock(card, key, p, shot, reviews) {
   for (const r of reviews || []) {
     card.append(el("p", { className: "review " + (r.verdict === "good" ? "ok" : "bad") },
       el("b", { textContent: `${r.by}: ${r.verdict === "good" ? "looks good" : "concern"}` }), ` · ${r.notes}`));
+  }
+  reviewerLine(card, vid);
+}
+
+// The reviewer localplace started for this version, while it works or if
+// it ended without a review.
+const reviewLogOpen = new Set();
+function reviewerLine(card, vid) {
+  const rr = vid && reviewingNow[vid];
+  if (!rr) return;
+  const reviewed = card.querySelector(".review");
+  if (!rr.running && (reviewed || rr.exit === "finished")) return;
+  const line = el("p", { className: "review wait small" });
+  if (rr.running) line.append(el("b", { textContent: `${rr.by === "your command" ? "Your reviewer command" : (rr.by || "An agent") + " reviewer"} is checking this` }), " · ", agoSpan(rr.started));
+  else line.append(`The reviewer localplace started ${rr.exit || "finished"}.`);
+  const acts = el("span", { className: "review-acts" });
+  if (rr.running) {
+    const stop = el("button", { type: "button", className: "ghost small", textContent: "Stop" });
+    stop.onclick = () => act("/api/review-stop", { id: vid });
+    acts.append(stop);
+  }
+  if (rr.by) {
+    const lg = el("button", { type: "button", className: "ghost small", textContent: reviewLogOpen.has(vid) ? "Hide log" : "Log" });
+    lg.onclick = () => { reviewLogOpen.has(vid) ? reviewLogOpen.delete(vid) : reviewLogOpen.add(vid); inboxSig = ""; renderInbox(lastState); };
+    acts.append(lg);
+  }
+  line.append(" ", acts);
+  card.append(line);
+  if (reviewLogOpen.has(vid)) {
+    const pre = el("pre", { className: "ask-log", textContent: "Loading…" });
+    api("/api/review-log?id=" + encodeURIComponent(vid)).then((d) => { pre.textContent = d.log || "(nothing yet)"; pre.scrollTop = pre.scrollHeight; }, (e) => (pre.textContent = e.message));
+    card.append(pre);
   }
 }
 
@@ -612,12 +644,14 @@ function savedCard(v, st) {
     d.append(el("ul", { className: "dec-list" }, ...v.notes.map((n) => el("li", { textContent: n }))));
     card.append(d);
   }
-  proofBlock(card, key, v.proof, v.hasShot ? "/api/version-shot?id=" + encodeURIComponent(v.id) : "", v.reviews);
+  proofBlock(card, key, v.proof, v.hasShot ? "/api/version-shot?id=" + encodeURIComponent(v.id) : "", v.reviews, v.id);
   decideRow(card, key, v.project, (action, text, rule) => act("/api/version-act", { id: v.id, act: action, text, on: rule }));
   return card;
 }
 
+let reviewingNow = {};
 function renderInbox(st) {
+  reviewingNow = st.reviewing || {};
   const lanes = allLanes(st);
   const ready = lanes.filter((l) => l.ready).map((l) => ({ live: l, when: l.ready.when }))
     .concat((st.saved || []).map((v) => ({ saved: v, when: v.ready.when })))
@@ -633,8 +667,9 @@ function renderInbox(st) {
   const box = $("#inbox-list");
   if (box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;
   const sig = JSON.stringify([(st.connect || []).map((t) => t.connected), ready.map((r) => r.saved ? r.saved : [r.live.key, r.live.ready, r.live.pass, r.live.fail, r.live.change, r.live.phone, r.live.tally, r.live.proof, r.live.reviews]), working.map((l) => [l.key, l.steps, l.pass, l.fail]), st.decisions, st.hasPrivvy, [...qrOpen]]);
-  if (sig === inboxSig) return;
-  inboxSig = sig;
+  const fullSig = sig + JSON.stringify(reviewingNow) + [...reviewLogOpen].join();
+  if (fullSig === inboxSig) return;
+  inboxSig = fullSig;
 
   $("#inbox-sub").textContent = n ? `${n} version${n > 1 ? "s" : ""} waiting on you` : "";
   const noAgent = (st.connect || []).length && !(st.connect || []).some((t) => t.connected);
@@ -748,6 +783,7 @@ function renderAsk(st) {
   const asks = st.asks || [];
   const aa = st.askAgent || {};
   $("#ask-auto").checked = !!aa.on;
+  $("#review-auto").checked = !!aa.review;
   const agent = aa.agent || (aa.command ? "custom" : "claude");
   if (document.activeElement !== $("#ask-agent-pick")) $("#ask-agent-pick").value = agent;
   $("#ask-auto-missing").hidden = agent !== "claude" || !!aa.claude;
@@ -825,6 +861,7 @@ function askHint(st) {
 $("#ask-project").addEventListener("change", () => { askPicked = true; askHint(lastState || {}); });
 const saveAskAgent = () => act("/api/ask-agent", { on: $("#ask-auto").checked, text: $("#ask-cmd").value.trim(), act: $("#ask-agent-pick").value });
 $("#ask-auto").addEventListener("change", saveAskAgent);
+$("#review-auto").addEventListener("change", () => act("/api/ask-agent", { review: $("#review-auto").checked }));
 $("#ask-agent-pick").addEventListener("change", saveAskAgent);
 $("#ask-cmd-form").addEventListener("submit", (e) => { e.preventDefault(); saveAskAgent(); });
 $("#ask-form").addEventListener("submit", async (e) => {
@@ -944,4 +981,5 @@ setInterval(refresh, 2500);
 talkRefresh();
 setInterval(talkRefresh, 4000);
 setInterval(() => { if (logOpen.size && lastState && !document.hidden) { askListSig = ""; renderAsk(lastState); } }, 5000); // logs of running agents
+setInterval(() => { if (reviewLogOpen.size && lastState && !document.hidden) { inboxSig = ""; renderInbox(lastState); } }, 5000);
 document.addEventListener("visibilitychange", refresh);

@@ -287,8 +287,16 @@ func schema(required []string, props map[string][2]string) map[string]any {
 	return map[string]any{"type": "object", "properties": ps, "required": required}
 }
 
-// clientName is the agent in words people know.
+// clientName is the agent in words people know. A reviewer the localplace
+// app started says so.
 func (s *mcpServer) clientName() string {
+	if os.Getenv("LOCALPLACE_ROLE") == "reviewer" {
+		return s.agentName() + " reviewer"
+	}
+	return s.agentName()
+}
+
+func (s *mcpServer) agentName() string {
 	n := strings.ToLower(s.client)
 	switch {
 	case strings.Contains(n, "claude-code") || strings.Contains(n, "claude code"):

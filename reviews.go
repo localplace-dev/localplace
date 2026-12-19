@@ -52,7 +52,11 @@ func addReview(versionID string, rv review) error {
 	return os.WriteFile(reviewsPath(versionID), b, 0o600)
 }
 
-func dropReviews(versionID string) { os.Remove(reviewsPath(versionID)) }
+func dropReviews(versionID string) {
+	os.Remove(reviewsPath(versionID))
+	asker.stop("review:" + versionID)
+	dropReviewRun(versionID)
+}
 
 // waitingVersion is a ready version in one of this session's projects.
 type waitingVersion struct {

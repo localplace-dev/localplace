@@ -88,6 +88,7 @@ type dashLane struct {
 	Root    string           `json:"root"`    // the project folder: where its decisions are kept
 	Proof   *proof           `json:"proof"`   // with a ready version: tests, files, risk, rules
 	Reviews []review         `json:"reviews"` // other agents' reviews of it
+	Version string           `json:"version"` // its saved-version id
 }
 
 func (w *workspace) dash(rw http.ResponseWriter) {
@@ -110,7 +111,8 @@ func (w *workspace) dashLanes() []dashLane {
 			Ready: l.readyNow(), Verdict: l.verdict(), Project: filepath.Base(l.root()), Root: l.root()}
 		if d.Ready != nil {
 			d.Proof = l.proofNow()
-			d.Reviews = loadReviews(versionID(l.root(), l.Name))
+			d.Version = versionID(l.root(), l.Name)
+			d.Reviews = loadReviews(d.Version)
 			if d.Proof.Shot > 0 {
 				d.Ready.Shot = fmt.Sprintf("http://%s/ws/panel/%s/shot/%d?t=%s", w.ln.Addr(), l.Name, d.Proof.Shot, w.token)
 			}

@@ -58,9 +58,11 @@
     </form>
     <div class="ask-auto">
       <label class="auto-row"><input type="checkbox" id="ask-auto"> Start an agent for a new ask when none is working in that project</label>
+      <label class="auto-row"><input type="checkbox" id="review-auto"> When a version lands here, start another agent to review it first</label>
       <details id="ask-auto-more" class="small">
         <summary class="muted">How that runs</summary>
         <p class="muted">localplace starts Claude Code in that project without you watching (<code>claude --restricted -p</code>): no shell of its own, file edits only in the project and its version checkouts, and localplace as its only tool server, so every command goes through a version's lane. It's told to build versions for your ask and not to merge, push or sign in to anything. One run per project, two at a time, stopped after 2 hours. Its output is kept in a log you can read here.</p>
+        <p class="muted">A reviewer is a fresh session of the same agent, not the one that built the version. It reads the change in a read-only checkout, runs the tests and the app if it can, checks your rules, and leaves "looks good" or a concern on the card. It's told not to edit or commit (the version's checkout is read-only; the project folder isn't locked). One review per commit; a version sent back and made ready again gets reviewed again.</p>
         <p class="ask-row"><label for="ask-agent-pick">Agent</label>
           <select id="ask-agent-pick" class="look">
             <option value="claude">Claude Code (restricted)</option>

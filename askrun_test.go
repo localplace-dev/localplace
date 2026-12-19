@@ -103,8 +103,17 @@ func TestAskCommandClaude(t *testing.T) {
 		}
 	}
 	cfg, _ := os.ReadFile(filepath.Join(configDir(), "ask-agent-mcp.json"))
-	if !strings.Contains(string(cfg), `"localplace"`) || !strings.Contains(string(cfg), `"mcp"`) {
+	if !strings.Contains(string(cfg), `"localplace"`) || !strings.Contains(string(cfg), `"mcp"`) || strings.Contains(string(cfg), "LOCALPLACE_ROLE") {
 		t.Fatalf("mcp config: %s", cfg)
+	}
+	// A reviewer's localplace server knows it's a reviewer.
+	c, _, err = agentCommand("review it", a.Root, runnerConfig{}, "LOCALPLACE_ROLE=reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rcfg, _ := os.ReadFile(filepath.Join(configDir(), "ask-agent-mcp-reviewer.json"))
+	if !strings.Contains(string(rcfg), `"LOCALPLACE_ROLE":"reviewer"`) || !slices.Contains(c.Args, filepath.Join(configDir(), "ask-agent-mcp-reviewer.json")) {
+		t.Fatalf("reviewer mcp config: %s %q", rcfg, c.Args)
 	}
 }
 
