@@ -25,3 +25,15 @@ func killTree(c *exec.Cmd) {
 	syscall.Kill(pg, syscall.SIGTERM)
 	time.AfterFunc(3*time.Second, func() { syscall.Kill(pg, syscall.SIGKILL) })
 }
+
+// pidAlive reports whether a process is still running.
+func pidAlive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || err == syscall.EPERM
+}
+
+// killGroup stops a lane's process group by its leader's pid.
+func killGroup(pid int) {
+	syscall.Kill(-pid, syscall.SIGTERM)
+	time.AfterFunc(3*time.Second, func() { syscall.Kill(-pid, syscall.SIGKILL) })
+}

@@ -13,8 +13,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -89,6 +92,28 @@ func runMCP(in io.Reader, out io.Writer) {
 	s := &mcpServer{out: out, lab: newLab(), meter: newMeter()}
 	s.tools = s.toolList()
 	s.talk = startTalkWatch()
+	if out == os.Stdout {
+		// Agents often end their tool servers with a signal, not by closing
+		// stdin: clean up all the same (dev servers, checkouts, the inbox).
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		go func() {
+			<-sig
+			for _, l := range s.lab.laneList() { // dev servers first: we may not get long
+				if l.running() {
+					killTree(l.cmd)
+				}
+			}
+			if s.browser != nil {
+				s.browser.stop()
+			}
+			s.lab.saveReady()
+			s.lab.stopAll()
+			s.meter.save()
+			os.Remove(filepath.Join(liveDir(), fmt.Sprintf("agent-%d.json", os.Getpid())))
+			os.Exit(0)
+		}()
+	}
 	defer s.meter.save()
 	defer s.lab.stopAll()
 	defer s.lab.saveReady() // ready versions stay in the inbox after the session

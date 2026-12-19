@@ -56,6 +56,19 @@
       </div>
       <p id="ask-hint" class="hint muted small" hidden></p>
     </form>
+    <div class="ask-auto">
+      <label class="auto-row"><input type="checkbox" id="ask-auto"> Start an agent for a new ask when none is working in that project</label>
+      <details id="ask-auto-more" class="small">
+        <summary class="muted">How that runs</summary>
+        <p class="muted">localplace starts Claude Code in that project without you watching (<code>claude --restricted -p</code>): no shell of its own, file edits only in the project and its version checkouts, and localplace as its only tool server, so every command goes through a version's lane. It's told to build versions for your ask and not to merge, push or sign in to anything. One run per project, two at a time, stopped after 2 hours. Its output is kept in a log you can read here.</p>
+        <p id="ask-auto-missing" class="error small" hidden>Claude Code isn't installed on this computer (no <code>claude</code> command). Install it, or set your own command below.</p>
+        <form id="ask-cmd-form" class="add">
+          <label for="ask-cmd" class="sr">Your own agent command</label>
+          <input id="ask-cmd" placeholder="Your own command instead (the ask is in $LOCALPLACE_PROMPT)" autocomplete="off" spellcheck="false">
+          <button type="submit" class="ghost">Save</button>
+        </form>
+      </details>
+    </div>
     <ul id="ask-list" class="ask-list"></ul>
   </section>
 

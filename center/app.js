@@ -614,14 +614,15 @@ function renderInbox(st) {
 // and build versions; those land above in Ready to try.
 let askProjectsSig = "";
 let askPicked = false; // you chose a project yourself
+const logOpen = new Set(); // asks whose agent log is showing
 let askListSig = "";
 
 function renderAsk(st) {
   const projects = st.projects || [];
   const sel = $("#ask-project");
   const psig = JSON.stringify(projects);
-  if (psig !== askProjectsSig) {
-    askProjectsSig = psig;
+  if (psig + (st.askAgent || {}).on !== askProjectsSig) {
+    askProjectsSig = psig + (st.askAgent || {}).on;
     const was = askPicked ? sel.value : null; // until you choose, the first project (one with an agent working) is it
     sel.replaceChildren(...projects.map((p) => el("option", { value: p.root, textContent: p.name + (p.agent ? " · agent working" : ""), title: p.root })),
       el("option", { value: "", textContent: projects.length ? "Another folder…" : "Pick a folder…" }));
@@ -630,7 +631,11 @@ function renderAsk(st) {
     askHint(st);
   }
   const asks = st.asks || [];
-  const sig = JSON.stringify(asks.map((a) => [a.id, a.status, a.plan, a.versions, a.picked])) + psig + JSON.stringify((st.saved || []).map((v) => v.ask)) +
+  const aa = st.askAgent || {};
+  $("#ask-auto").checked = !!aa.on;
+  $("#ask-auto-missing").hidden = !!(aa.claude || aa.command);
+  if (document.activeElement !== $("#ask-cmd")) $("#ask-cmd").value = aa.command || "";
+  const sig = JSON.stringify(asks.map((a) => [a.id, a.status, a.plan, a.versions, a.picked, a.run])) + psig + [...logOpen].join() + JSON.stringify((st.saved || []).map((v) => v.ask)) +
     JSON.stringify(allLanes(st).map((l) => [l.name, !!l.ready]));
   if (sig === askListSig) return;
   askListSig = sig;
@@ -646,6 +651,33 @@ function renderAsk(st) {
     else state = ["Waiting for an agent in ", el("b", { textContent: a.project })];
     const body = el("div", { className: "ask-body" }, el("div", { className: "ask-text", textContent: a.text }),
       el("div", { className: "ask-state" }, ...state, " · ", agoSpan(a.created)));
+    // An agent localplace started for it.
+    const acts = el("div", { className: "ask-acts" });
+    const r = a.run;
+    if (r && !r.ended) {
+      body.querySelector(".ask-state").prepend(el("b", { textContent: `${r.by || "An agent"} started by localplace` }), " · ");
+      const stop = el("button", { type: "button", className: "ghost small", textContent: "Stop agent" });
+      stop.onclick = () => act("/api/ask-stop", { id: a.id });
+      acts.append(stop);
+    } else if (r && r.ended && a.status !== "done") {
+      body.append(el("div", { className: "ask-state", textContent: `The agent localplace started ${r.exit || "finished"}.` }));
+    }
+    if (a.status !== "done" && !(r && !r.ended) && !waiting) {
+      const go = el("button", { type: "button", className: "ghost small", textContent: r ? "Start an agent again" : "Start an agent now" });
+      go.onclick = () => act("/api/ask-run", { id: a.id });
+      acts.append(go);
+    }
+    if (r && r.started && r.by) {
+      const lg = el("button", { type: "button", className: "ghost small", textContent: logOpen.has(a.id) ? "Hide log" : "Log" });
+      lg.onclick = () => { logOpen.has(a.id) ? logOpen.delete(a.id) : logOpen.add(a.id); askListSig = ""; renderAsk(st); };
+      acts.append(lg);
+    }
+    if (acts.childElementCount) body.append(acts);
+    if (logOpen.has(a.id)) {
+      const pre = el("pre", { className: "ask-log", textContent: "Loading…" });
+      api("/api/ask-log?id=" + encodeURIComponent(a.id)).then((d) => { pre.textContent = d.log || "(nothing yet)"; pre.scrollTop = pre.scrollHeight; }, (e) => (pre.textContent = e.message));
+      body.append(pre);
+    }
     const li = el("li", { className: "ask-item " + a.status }, el("span", { className: "dot " + dot }), body);
     if (a.status !== "done") {
       const x = el("button", { type: "button", className: "ghost small", textContent: "Cancel" });
@@ -662,7 +694,10 @@ function askHint(st) {
   $("#ask-root").hidden = !other;
   const p = (st.projects || []).find((x) => x.root === sel.value);
   const hint = $("#ask-hint");
-  if (p && !p.agent) {
+  if (p && !p.agent && (st.askAgent || {}).on) {
+    hint.replaceChildren(`No agent is working in ${p.name} right now: localplace will start one for your ask.`);
+    hint.hidden = false;
+  } else if (p && !p.agent) {
     const line = "Check localplace asks and work on them.";
     hint.replaceChildren(`No agent is working in ${p.name} right now. Your ask waits here. When you start one there, tell it: “${line}”`, copyButton(line));
     hint.hidden = false;
@@ -670,6 +705,8 @@ function askHint(st) {
 }
 
 $("#ask-project").addEventListener("change", () => { askPicked = true; askHint(lastState || {}); });
+$("#ask-auto").addEventListener("change", (e) => act("/api/ask-agent", { on: e.target.checked, text: $("#ask-cmd").value.trim() }));
+$("#ask-cmd-form").addEventListener("submit", (e) => { e.preventDefault(); act("/api/ask-agent", { on: $("#ask-auto").checked, text: $("#ask-cmd").value.trim() }); });
 $("#ask-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = $("#ask-text").value.trim();
@@ -786,4 +823,5 @@ refresh();
 setInterval(refresh, 2500);
 talkRefresh();
 setInterval(talkRefresh, 4000);
+setInterval(() => { if (logOpen.size && lastState && !document.hidden) { askListSig = ""; renderAsk(lastState); } }, 5000); // logs of running agents
 document.addEventListener("visibilitychange", refresh);

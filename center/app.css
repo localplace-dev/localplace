@@ -333,6 +333,14 @@ button.nope { background: transparent; color: var(--bad, #ff7a7a); border-color:
 html[data-theme^="classic"] .dot.wait { background: var(--k-border); }
 .ask-row select.look { border-radius: 10px; height: 36px; }
 .ask-item.done .ask-text { opacity: .7; }
+.ask-auto { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.ask-auto .auto-row { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.ask-auto details { margin-top: 6px; }
+.ask-auto details summary { cursor: pointer; }
+.ask-auto details p { margin: 6px 0; line-height: 1.5; }
+.ask-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.ask-log { margin: 8px 0 0; max-height: 260px; overflow: auto; white-space: pre-wrap; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.3); }
+html[data-theme^="classic"] .ask-log { border-radius: 0; background: var(--k-field); border: 1px solid var(--k-border); }
 html[data-theme^="classic"] .try-card { border-radius: 0; background: var(--k-bg); border: 1px solid var(--k-border); }
 html[data-theme^="classic"] .count { border-radius: 0; background: var(--k-focus); color: var(--k-panel); }
 html[data-theme^="classic"] button.pick { border-radius: 0; background: var(--k-btn); color: var(--k-fg); border: 1px solid var(--k-border); font-weight: 700; }

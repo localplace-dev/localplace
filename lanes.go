@@ -382,6 +382,7 @@ func (l *lane) run() error {
 		case <-time.After(400 * time.Millisecond):
 		}
 		if t.up() {
+			l.writeProcNote() // so the app can stop it if this process dies first
 			return nil
 		}
 	}
@@ -400,6 +401,7 @@ func (l *lane) running() bool {
 // stop ends the lane. With keepDirty, a checkout holding uncommitted changes
 // is left in place (its path in l.kept) instead of being deleted.
 func (l *lane) stop(keepDirty bool) {
+	defer l.dropProcNote()
 	if l.share != nil {
 		l.share.Stop()
 	}

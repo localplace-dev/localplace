@@ -36,6 +36,7 @@ type askItem struct {
 	Taken    int64    `json:"taken,omitempty"`
 	Versions []string `json:"versions,omitempty"` // lane names built for it
 	Picked   string   `json:"picked,omitempty"`
+	Run      *askRun  `json:"run,omitempty"` // an agent localplace started for it (askrun.go)
 	Updated  int64    `json:"updated"`
 }
 

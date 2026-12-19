@@ -97,6 +97,7 @@ func (c *center) serve() (*http.Server, error) {
 	c.port = ln.Addr().(*net.TCPAddr).Port
 	srv := &http.Server{Handler: c, ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
+	go asker.loop(c.quit) // starts agents for new asks, if you turned that on
 	return srv, nil
 }
 
@@ -207,6 +208,7 @@ type stateInfo struct {
 	Saved     []*savedVersion    `json:"saved"`     // ready versions kept after their agent session
 	Asks      []*askItem         `json:"asks"`      // what you asked for, newest first
 	Projects  []askProject       `json:"projects"`  // where you can ask
+	AskAgent  askAgentInfo       `json:"askAgent"`  // starting an agent for new asks
 	Savings   *savingsInfo       `json:"savings"`
 	Devices   []pairedDevice     `json:"devices"`
 	Circuit   any                `json:"circuit"` // Pro: setup and live status
@@ -295,7 +297,32 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/ask-agent":
+		rc := loadRunner()
+		rc.On, rc.Command = body.On, body.Text
+		if err := saveRunner(rc); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/ask-run":
+		if err := asker.start(body.ID); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/ask-stop":
+		asker.stop(body.ID)
+		writeJSON(w, c.state())
+	case r.Method == http.MethodGet && r.URL.Path == "/api/ask-log":
+		text, err := askLog(r.URL.Query().Get("id"))
+		if err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, map[string]string{"log": text})
 	case r.Method == http.MethodPost && r.URL.Path == "/api/ask-cancel":
+		asker.stop(body.ID)
 		if _, err := updateAsk(body.ID, func(a *askItem) error {
 			if a.Status != "done" {
 				a.Status = "cancelled"
@@ -482,6 +509,7 @@ func (c *center) forget(port int, id string) {
 }
 
 func (c *center) shutdown() {
+	asker.stopAll()       // agents started for asks
 	appVersions.stopAll() // saved versions the app started to try
 	c.mu.Lock()
 	all := make([]*share, 0, len(c.shares))
@@ -530,6 +558,8 @@ func (c *center) state() stateInfo {
 	out.Decisions = inboxDecisions(dirs)
 	out.Saved = inboxSaved(out.Agents)
 	out.Asks, out.Projects = inboxAsks(out.Agents, dirs)
+	rc := loadRunner()
+	out.AskAgent = askAgentInfo{On: rc.On, Command: rc.Command, Claude: claudePath() != ""}
 	out.Limits = limitsInfo{Lanes: laneLimit(), Privvy: privvyLimit(), Look: lookLimit()}
 	if proCircuitInfo != nil {
 		out.Circuit = proCircuitInfo()
@@ -769,4 +799,10 @@ func laneAct(port int, act, why string) error {
 		}
 	}
 	return errors.New("that version isn't running anymore")
+}
+
+type askAgentInfo struct {
+	On      bool   `json:"on"`
+	Command string `json:"command"`
+	Claude  bool   `json:"claude"` // Claude Code is installed
 }
