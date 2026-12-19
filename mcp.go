@@ -87,6 +87,12 @@ func runMCP(in io.Reader, out io.Writer) {
 	s.talk = startTalkWatch()
 	defer s.meter.save()
 	defer s.lab.stopAll()
+	defer s.lab.saveReady() // ready versions stay in the inbox after the session
+	if dir, err := os.Getwd(); err == nil {
+		for _, m := range awayNews(repoRoot(dir)) {
+			s.lab.tell(m)
+		}
+	}
 	defer func() {
 		if s.browser != nil {
 			s.browser.stop() // the agent's privvy window goes with its session

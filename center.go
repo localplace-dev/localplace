@@ -204,6 +204,7 @@ type stateInfo struct {
 
 	Agents    []agentInfo        `json:"agents"`
 	Decisions []projectDecisions `json:"decisions"` // the inbox's Decided list
+	Saved     []*savedVersion    `json:"saved"`     // ready versions kept after their agent session
 	Savings   *savingsInfo       `json:"savings"`
 	Devices   []pairedDevice     `json:"devices"`
 	Circuit   any                `json:"circuit"` // Pro: setup and live status
@@ -281,6 +282,30 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && r.URL.Path == "/api/lane-act":
 		// The inbox's Pick / Needs work, passed to the agent session that runs the lane.
 		if err := laneAct(body.Port, body.Act, body.Text); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/version-start":
+		// A saved version, started by the app in its own lane to try.
+		l, err := appVersions.start(body.ID)
+		if err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		if body.On && privvyPath() != "" {
+			openInPrivvy(fmt.Sprintf("http://localhost:%d/", l.Port))
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/version-stop":
+		appVersions.stop(body.ID)
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/version-act":
+		if body.Act != "pick" && body.Act != "needs-work" {
+			apiError(w, "unknown action")
+			return
+		}
+		if err := decideSaved(body.ID, body.Act == "pick", body.Text); err != nil {
 			apiError(w, err.Error())
 			return
 		}
@@ -437,6 +462,7 @@ func (c *center) forget(port int, id string) {
 }
 
 func (c *center) shutdown() {
+	appVersions.stopAll() // saved versions the app started to try
 	c.mu.Lock()
 	all := make([]*share, 0, len(c.shares))
 	for _, s := range c.shares {
@@ -478,7 +504,11 @@ func (c *center) state() stateInfo {
 		}
 		dirs = append(dirs, a.Dir)
 	}
+	for _, v := range savedVersions() {
+		dirs = append(dirs, v.Root)
+	}
 	out.Decisions = inboxDecisions(dirs)
+	out.Saved = inboxSaved(out.Agents)
 	out.Limits = limitsInfo{Lanes: laneLimit(), Privvy: privvyLimit(), Look: lookLimit()}
 	if proCircuitInfo != nil {
 		out.Circuit = proCircuitInfo()

@@ -81,6 +81,7 @@ func (b *lab) decide(l *lane, picked bool, why string) {
 		line += ". Why: " + why
 	}
 	appendDecision(l.root(), line)
+	os.Remove(versionPath(versionID(l.root(), l.Name))) // the agent hears it now: nothing to keep for later
 	msg := fmt.Sprintf("picked lane %s as the version to keep", l.Name)
 	if !picked {
 		msg = fmt.Sprintf("marked lane %s as needs work", l.Name)
@@ -117,8 +118,18 @@ func (s *mcpServer) toolLaneReady(args json.RawMessage) (string, error) {
 		return "", fmt.Errorf("summary is required: what this version changes, in a sentence")
 	}
 	l.add(iteration{Kind: "ready", What: summary, Detail: try, OK: true, By: "agent"})
-	return "Lane " + a.Name + " is in the person's inbox in the localplace app, ready to try. " +
-		"Their pick or \"needs work\" (with why) comes back to you in a later reply and goes into " + decisionsFile + ".", nil
+	out := "Lane " + a.Name + " is in the person's inbox in the localplace app, ready to try. " +
+		"Their pick or \"needs work\" (with why) comes back to you in a later reply and goes into " + decisionsFile + "."
+	v, err := l.save()
+	switch {
+	case err != nil:
+		out += " It leaves the inbox when this session ends: only lanes started with branch are kept after it."
+	case v.Dirty:
+		out += " It has uncommitted changes: commit them (lane_commit) so they're in the version kept after this session."
+	default:
+		out += " It stays in the inbox after this session ends (branch " + v.Branch + " at " + v.Commit + ")."
+	}
+	return out, nil
 }
 
 // projectDecisions is what the app's inbox shows under Decided: the newest

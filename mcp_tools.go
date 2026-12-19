@@ -87,7 +87,8 @@ func (s *mcpServer) toolList() []tool {
 			run:    s.toolLaneNote},
 		{name: "lane_ready",
 			desc: "Put a version in the person's inbox, ready for them to try: when it works and its checks pass, call this instead of only saying so in chat. " +
-				"They try it (in the app, privvy or on their phone) and pick it or say it needs work, with why; that comes back to you and is kept in " + decisionsFile + " for later sessions.",
+				"They try it (in the app, privvy or on their phone) and pick it or say it needs work, with why; that comes back to you and is kept in " + decisionsFile + " for later sessions. " +
+				"Lanes started with branch stay in the inbox after this session ends (committed work only): a short summary is saved on this computer.",
 			schema: schema([]string{"name", "summary"}, map[string][2]string{
 				"name":    {"string", "lane name"},
 				"summary": {"string", "what this version changes, in a sentence a person reads in a list"},
@@ -412,6 +413,10 @@ func (s *mcpServer) toolLaneStart(args json.RawMessage) (string, error) {
 	l, err := s.lab.startLane(o)
 	if err != nil {
 		return "", err
+	}
+	l.takeOver()
+	for _, m := range awayNews(l.root()) {
+		s.lab.tell(m)
 	}
 	// Short on purpose: the agent re-reads every word of this on every later
 	// step. The QR code is for people (share prints it); here, just the link.

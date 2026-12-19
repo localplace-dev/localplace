@@ -492,12 +492,18 @@ function tryCard(l, st) {
       el("p", { className: "muted small", textContent: "Scan with your phone's camera (same Wi-Fi) to try it there. Votes from phones show on this card; the pick is yours, here." })));
   }
 
+  decideRow(card, l.key, (action, text) => act("/api/lane-act", { port: l.port, act: action, text }));
+  return card;
+}
+
+// The why box and Pick / Needs work, the same on every card.
+function decideRow(card, key, send) {
   const why = el("textarea", { className: "try-why", rows: 1, maxLength: 500, placeholder: "Why? (optional, your agent reads it)" });
-  why.value = whyDrafts.get(l.key) || "";
-  why.oninput = () => whyDrafts.set(l.key, why.value);
+  why.value = whyDrafts.get(key) || "";
+  why.oninput = () => whyDrafts.set(key, why.value);
   const decide = async (action) => {
-    await act("/api/lane-act", { port: l.port, act: action, text: why.value.trim() });
-    whyDrafts.delete(l.key);
+    await send(action, why.value.trim());
+    whyDrafts.delete(key);
   };
   const pick = el("button", { type: "button", className: "pick", textContent: "Pick this one" });
   pick.onclick = () => decide("pick");
@@ -507,12 +513,63 @@ function tryCard(l, st) {
     decide("needs-work");
   };
   card.append(why, el("div", { className: "try-row" }, el("span", { className: "gap" }), nope, pick));
+}
+
+// A version kept after its agent session ended: the app starts it to try.
+function savedCard(v, st) {
+  const key = "saved:" + v.id;
+  const tests = v.pass + v.fail ? (v.fail ? `${v.fail} failing` : `${v.pass} passing`) : "not tested";
+  const top = el("div", { className: "try-top" },
+    el("span", { className: "where", textContent: `${v.project} · ${v.name.replace(/^lane\//, "")}` }),
+    el("span", { className: "pill " + (v.fail ? "bad" : v.pass ? "ok" : ""), textContent: tests }),
+    el("span", { className: "muted", textContent: v.running ? `running on localhost:${v.running.port}` : `${v.branch} · agent finished` }),
+    agoSpan(v.ready.when));
+  const card = el("article", { className: "try-card saved" }, top, el("p", { className: "try-sum", textContent: v.ready.summary }));
+  if (v.ready.try) card.append(el("p", { className: "try-how" }, el("b", { textContent: "Try: " }), v.ready.try));
+  if (v.dirty) card.append(el("p", { className: "hint muted small", textContent: "It had uncommitted changes when its session ended. Only what was committed is here." }));
+
+  const row = el("div", { className: "try-row" });
+  if (!v.running) {
+    const go = el("button", { type: "button", className: "ghost", textContent: st.hasPrivvy ? "Start and try in privvy" : "Start it" });
+    go.onclick = () => { go.disabled = true; go.textContent = "Starting…"; act("/api/version-start", { id: v.id, on: true }); };
+    row.append(go);
+  } else {
+    if (st.hasPrivvy) {
+      const pv = el("button", { type: "button", className: "ghost", textContent: "Try in privvy" });
+      pv.onclick = () => act("/api/version-start", { id: v.id, on: true });
+      row.append(pv);
+    }
+    row.append(el("a", { className: "button", href: `http://localhost:${v.running.port}/`, target: "_blank", rel: "noopener", textContent: "Open in browser" }));
+    if (v.running.phone) {
+      const ph = el("button", { type: "button", className: "ghost", textContent: qrOpen.has(key) ? "Hide phone code" : "Try on phone" });
+      ph.onclick = () => { qrOpen.has(key) ? qrOpen.delete(key) : qrOpen.add(key); inboxSig = ""; renderInbox(st); };
+      row.append(ph);
+    }
+    const stop = el("button", { type: "button", className: "ghost", textContent: "Stop" });
+    stop.onclick = () => act("/api/version-stop", { id: v.id });
+    row.append(stop);
+  }
+  card.append(row);
+  if (v.running && v.running.phone && qrOpen.has(key)) {
+    const qr = el("div", { className: "qr" });
+    qr.innerHTML = v.running.phone; // our own SVG, drawn by localplace
+    card.append(el("div", { className: "try-qr" }, qr,
+      el("p", { className: "muted small", textContent: "Scan with your phone's camera (same Wi-Fi) to try it there." })));
+  }
+  if (v.notes && v.notes.length) {
+    const d = el("details", { className: "try-notes" }, el("summary", { textContent: `Notes (${v.notes.length})` }));
+    d.append(el("ul", { className: "dec-list" }, ...v.notes.map((n) => el("li", { textContent: n }))));
+    card.append(d);
+  }
+  decideRow(card, key, (action, text) => act("/api/version-act", { id: v.id, act: action, text }));
   return card;
 }
 
 function renderInbox(st) {
   const lanes = allLanes(st);
-  const ready = lanes.filter((l) => l.ready).sort((a, b) => b.ready.when - a.ready.when);
+  const ready = lanes.filter((l) => l.ready).map((l) => ({ live: l, when: l.ready.when }))
+    .concat((st.saved || []).map((v) => ({ saved: v, when: v.ready.when })))
+    .sort((a, b) => b.when - a.when);
   const working = lanes.filter((l) => !l.ready && !l.verdict);
   const n = ready.length;
   $("#inbox-count").hidden = !n;
@@ -522,12 +579,12 @@ function renderInbox(st) {
   // Typing a reason never loses to a redraw.
   const box = $("#inbox-list");
   if (box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;
-  const sig = JSON.stringify([ready.map((l) => [l.key, l.ready, l.pass, l.fail, l.change, l.phone, l.tally]), working.map((l) => [l.key, l.steps, l.pass, l.fail]), st.decisions, st.hasPrivvy, [...qrOpen]]);
+  const sig = JSON.stringify([ready.map((r) => r.saved ? r.saved : [r.live.key, r.live.ready, r.live.pass, r.live.fail, r.live.change, r.live.phone, r.live.tally]), working.map((l) => [l.key, l.steps, l.pass, l.fail]), st.decisions, st.hasPrivvy, [...qrOpen]]);
   if (sig === inboxSig) return;
   inboxSig = sig;
 
   $("#inbox-sub").textContent = n ? `${n} version${n > 1 ? "s" : ""} waiting on you` : "";
-  if (n) box.replaceChildren(...ready.map((l) => tryCard(l, st)));
+  if (n) box.replaceChildren(...ready.map((r) => r.saved ? savedCard(r.saved, st) : tryCard(r.live, st)));
   else box.replaceChildren(el("p", { className: "muted inbox-empty", textContent: lanes.length
     ? "Nothing to try right now. When an agent finishes a version, it lands here with what changed and what to try."
     : "Nothing to try yet. When your AI agent builds versions of a project with localplace, each one lands here when it's ready: what changed, what to try, and one tap to pick it or send it back." }));

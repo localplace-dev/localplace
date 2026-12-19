@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -35,19 +36,28 @@ type mcpClient struct {
 	in  io.WriteCloser
 	out *bufio.Scanner
 	id  int
+	end func() // ends the session (closes its stdin and waits)
 }
 
 func startMCP(t *testing.T) *mcpClient {
 	t.Helper()
 	t.Setenv("LOCALPLACE_HOME", t.TempDir()) // the savings receipt goes here, not in the real config
+	return startMCPHere(t)
+}
+
+// startMCPHere starts a session in the current LOCALPLACE_HOME; end() ends it.
+func startMCPHere(t *testing.T) *mcpClient {
+	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	done := make(chan struct{})
 	go func() { runMCP(inR, outW); outW.Close(); close(done) }()
-	t.Cleanup(func() { inW.Close(); <-done })
+	var once sync.Once
+	end := func() { once.Do(func() { inW.Close(); <-done }) }
+	t.Cleanup(end)
 	sc := bufio.NewScanner(outR)
 	sc.Buffer(make([]byte, 1<<20), 16<<20)
-	c := &mcpClient{t: t, in: inW, out: sc}
+	c := &mcpClient{t: t, in: inW, out: sc, end: end}
 	init := c.call("initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "test", "version": "1"}})
 	if init["serverInfo"].(map[string]any)["name"] != "localplace" {
 		t.Fatalf("initialize: %v", init)
