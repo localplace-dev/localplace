@@ -85,6 +85,15 @@ func (s *mcpServer) toolList() []tool {
 			desc:   "Write a finding into a lane's test record (what you tried, what you learned, why this version is better or worse). Kept in memory with the lane's test results; gone when the lane stops.",
 			schema: schema([]string{"name", "text"}, map[string][2]string{"name": {"string", "lane name"}, "text": {"string", "the note"}}),
 			run:    s.toolLaneNote},
+		{name: "lane_ready",
+			desc: "Put a version in the person's inbox, ready for them to try: when it works and its checks pass, call this instead of only saying so in chat. " +
+				"They try it (in the app, privvy or on their phone) and pick it or say it needs work, with why; that comes back to you and is kept in " + decisionsFile + " for later sessions.",
+			schema: schema([]string{"name", "summary"}, map[string][2]string{
+				"name":    {"string", "lane name"},
+				"summary": {"string", "what this version changes, in a sentence a person reads in a list"},
+				"try":     {"string", "what to try to judge it, e.g. \"open Pricing on a phone and compare the three plans\""},
+			}),
+			run: s.toolLaneReady},
 		{name: "lane_report",
 			desc: "A lane's test record: every lane_run, look and check on it, with the code version each ran on, plus your notes. " +
 				"Shows the latest result of each test; all lists every step. Use it before committing a version to see the evidence.",

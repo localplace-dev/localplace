@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -79,7 +80,12 @@ type dashLane struct {
 	Testers int              `json:"testers"`
 	Tally   string           `json:"tally"`
 	Record  []map[string]any `json:"record"`
-	Panel   string           `json:"panel"` // the lane sidebar (Talk and Lane), for the localplace app
+	Panel   string           `json:"panel"`   // the lane sidebar (Talk and Lane), for the localplace app
+	Ready   *readyInfo       `json:"ready"`   // the agent says it's ready to try, and the person hasn't decided yet
+	Verdict string           `json:"verdict"` // the person's latest call: picked or needs work
+	Phone   string           `json:"phone"`   // QR (SVG) that pairs a phone with this version
+	Project string           `json:"project"` // the project folder's name
+	Root    string           `json:"root"`    // the project folder: where its decisions are kept
 }
 
 func (w *workspace) dash(rw http.ResponseWriter) {
@@ -98,7 +104,11 @@ func (w *workspace) dashLanes() []dashLane {
 		rec := l.record()
 		d := dashLane{Name: l.Name, Branch: l.Branch, Port: l.Port, Running: l.running(), Path: l.workdir, Change: l.diffSize(), Steps: len(rec), Record: []map[string]any{},
 			Testers: len(l.testers()), Tally: tallyText(l.tally()),
-			Panel: fmt.Sprintf("http://%s/ws/panel/%s?t=%s", w.ln.Addr(), l.Name, w.token)}
+			Panel: fmt.Sprintf("http://%s/ws/panel/%s?t=%s", w.ln.Addr(), l.Name, w.token),
+			Ready: l.readyNow(), Verdict: l.verdict(), Project: filepath.Base(l.root()), Root: l.root()}
+		if l.inviteLink() != "" {
+			d.Phone = fmt.Sprintf("http://%s/ws/panel/%s/invite.svg?t=%s", w.ln.Addr(), l.Name, w.token)
+		}
 		for _, it := range latest(rec) {
 			if it.OK {
 				d.Pass++
@@ -171,12 +181,8 @@ func (w *workspace) act(rw http.ResponseWriter, r *http.Request, name string) {
 		}
 		l.add(iteration{Kind: "note", What: text, OK: true, By: "you"})
 		w.lab.tell(fmt.Sprintf("on lane %s: %q", name, text))
-	case "pick":
-		l.add(iteration{Kind: "verdict", What: "picked", OK: true, By: "you"})
-		w.lab.tell(fmt.Sprintf("picked lane %s as the version to keep", name))
-	case "needs-work":
-		l.add(iteration{Kind: "verdict", What: "needs work", OK: false, By: "you"})
-		w.lab.tell(fmt.Sprintf("marked lane %s as needs work", name))
+	case "pick", "needs-work": // text, if any, is why: it goes into the project's decisions
+		w.lab.decide(l, a.Action == "pick", text)
 	case "team-invite":
 		if teamInvite == nil {
 			http.Error(rw, "Inviting people off your network is part of localplace Pro Company plans.", http.StatusPaymentRequired)
@@ -501,8 +507,8 @@ $('send').onclick=function(){var v=$('note').value.trim();if(!v){say('Write a no
 act('note',v).then(function(){$('note').value='';say('Sent. The agent sees it on its next step.')},function(){say('Couldn\'t send: the lane may have stopped.')})};
 $('note').addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();$('send').click()}});
 $('note').addEventListener('input',function(){say('')});
-$('pick').onclick=function(){act('pick').then(function(){say('Picked. The agent sees it on its next step. Merge it from the All lanes tab.')},function(){say('Couldn\'t send.')})};
-$('nope').onclick=function(){act('needs-work').then(function(){say('Marked as needs work. Add a note to say why.');$('note').focus()},function(){say('Couldn\'t send.')})};
+$('pick').onclick=function(){var w=$('note').value.trim();act('pick',w).then(function(){$('note').value='';say('Picked'+(w?', with your note as why':'')+'. The agent sees it on its next step, and it\'s kept in the project\'s decisions.')},function(){say('Couldn\'t send.')})};
+$('nope').onclick=function(){var w=$('note').value.trim();if(!w){say('Say what needs work in the box above, then press Needs work.');$('note').focus();return}act('needs-work',w).then(function(){$('note').value='';say('Sent back with your note. It\'s kept in the project\'s decisions.')},function(){say('Couldn\'t send.')})};
 $('invite').onclick=function(){var v=$('inv');v.hidden=!v.hidden;if(!v.hidden&&!$('qr').src)$('qr').src=base+'/invite.svg'+q;$('invite').textContent=v.hidden?'Invite a tester':'Hide'};
 $('team').onclick=function(){$('team').disabled=true;fetch(base+'/act'+q,{method:'POST',headers:{'Content-Type':'application/json','X-Localplace':'1'},body:JSON.stringify({action:'team-invite'})})
 .then(function(r){return r.ok?null:r.text()}).then(function(err){$('team').disabled=false;if(err){say(err.trim());return}teamShown='';tick()},function(){$('team').disabled=false;say('Couldn\'t open the link.')})};

@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 func init() {
@@ -53,15 +52,10 @@ func (s *mcpServer) toolDecide(args json.RawMessage) (string, error) {
 	if dir == "" {
 		dir, _ = os.Getwd()
 	}
-	root := repoRoot(dir)
-	path := filepath.Join(root, decisionsFile)
-	os.MkdirAll(filepath.Dir(path), 0o755)
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	path, err := appendDecision(repoRoot(dir), text)
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
-	fmt.Fprintf(f, "- %s: %s\n", time.Now().Format("2006-01-02"), strings.ReplaceAll(text, "\n", " "))
 	return "Recorded in " + path + " (part of the project: commit it if you want it kept).", nil
 }
 

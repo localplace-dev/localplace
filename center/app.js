@@ -239,6 +239,7 @@ function render(st) {
 
   renderAgents(st);
   renderNav(st);
+  renderInbox(st);
   renderCircuit(st);
   renderSavings(st);
   renderDevices(st);
@@ -380,7 +381,7 @@ $("#quit").addEventListener("click", async () => {
 
 // The left column: Home, Agent talk, and every branch an agent runs. A
 // branch opens its sidebar (Talk and Lane), the same page privvy shows.
-let view = "home";      // home | talk | lane
+let view = "inbox";     // inbox | home | talk | sharing | circuit | settings | lane
 let viewLane = null;    // {key, name, branch, port, panel} while a branch is open
 
 function laneKey(a, l) { return a.dir + "|" + l.name; }
@@ -412,7 +413,7 @@ function renderNav(st) {
   box.replaceChildren(...parts);
   if (view === "lane" && viewLane) {
     const now = lanes.find((l) => l.key === viewLane.key);
-    if (!now) setView("home"); else viewLane = now;
+    if (!now) setView("inbox"); else viewLane = now;
   }
 }
 
@@ -435,11 +436,119 @@ function setView(v) {
   window.scrollTo(0, 0);
 }
 
-document.body.dataset.view = "home";
+document.body.dataset.view = "inbox";
 document.querySelectorAll("#side .nav[data-view]").forEach((b) => (b.onclick = () => { setView(b.dataset.view); last = ""; refresh(); }));
 $("#lv-privvy").addEventListener("click", () => {
   if (viewLane) act("/api/lane-privvy", { port: viewLane.port });
 });
+
+// The inbox: versions an agent marked ready to try (lane_ready), until you
+// pick one or say it needs work. Why you decided goes to the agent and into
+// the project's decisions, so the next session knows.
+const whyDrafts = new Map(); // lane key -> what you've typed, kept across redraws
+const qrOpen = new Set();    // lane keys showing the phone QR
+let inboxSig = "";
+
+function allLanes(st) {
+  const out = [];
+  for (const a of st.agents || []) {
+    const project = (a.dir || "").split(/[\\/]/).filter(Boolean).pop() || "Project";
+    for (const l0 of a.lanes || []) out.push({ key: laneKey(a, l0), ...l0, project: l0.project || project });
+  }
+  return out;
+}
+
+function versionName(l) { return (l.branch || l.name).replace(/^lane\//, ""); }
+
+function tryCard(l, st) {
+  const tests = l.pass + l.fail ? (l.fail ? `${l.fail} failing` : `${l.pass} passing`) : "not tested";
+  const top = el("div", { className: "try-top" },
+    el("span", { className: "where", textContent: `${l.project} · ${versionName(l)}` }),
+    el("span", { className: "pill " + (l.fail ? "bad" : l.pass ? "ok" : ""), textContent: tests }),
+    l.change ? el("span", { className: "muted", textContent: l.change }) : "",
+    l.tally ? el("span", { className: "muted", textContent: l.tally }) : "",
+    agoSpan(l.ready.when));
+  const card = el("article", { className: "try-card" }, top,
+    el("p", { className: "try-sum", textContent: l.ready.summary }));
+  if (l.ready.try) card.append(el("p", { className: "try-how" }, el("b", { textContent: "Try: " }), l.ready.try));
+
+  const open = el("button", { type: "button", className: "ghost", textContent: "Open" });
+  open.title = "Messages and details for this version";
+  open.onclick = () => openLane(l);
+  const row = el("div", { className: "try-row" }, open);
+  if (st.hasPrivvy) {
+    const pv = el("button", { type: "button", className: "ghost", textContent: "Try in privvy" });
+    pv.onclick = () => act("/api/lane-privvy", { port: l.port });
+    row.append(pv);
+  }
+  if (l.phone) {
+    const ph = el("button", { type: "button", className: "ghost", textContent: qrOpen.has(l.key) ? "Hide phone code" : "Try on phone" });
+    ph.onclick = () => { qrOpen.has(l.key) ? qrOpen.delete(l.key) : qrOpen.add(l.key); inboxSig = ""; renderInbox(st); };
+    row.append(ph);
+  }
+  card.append(row);
+  if (l.phone && qrOpen.has(l.key)) {
+    card.append(el("div", { className: "try-qr" }, el("img", { src: l.phone, alt: "QR code: open this version on your phone" }),
+      el("p", { className: "muted small", textContent: "Scan with your phone's camera (same Wi-Fi) to try it there. Votes from phones show on this card; the pick is yours, here." })));
+  }
+
+  const why = el("textarea", { className: "try-why", rows: 1, maxLength: 500, placeholder: "Why? (optional, your agent reads it)" });
+  why.value = whyDrafts.get(l.key) || "";
+  why.oninput = () => whyDrafts.set(l.key, why.value);
+  const decide = async (action) => {
+    await act("/api/lane-act", { port: l.port, act: action, text: why.value.trim() });
+    whyDrafts.delete(l.key);
+  };
+  const pick = el("button", { type: "button", className: "pick", textContent: "Pick this one" });
+  pick.onclick = () => decide("pick");
+  const nope = el("button", { type: "button", className: "nope", textContent: "Needs work" });
+  nope.onclick = () => {
+    if (!why.value.trim()) { why.focus(); why.placeholder = "What needs work? Your agent gets this."; return; }
+    decide("needs-work");
+  };
+  card.append(why, el("div", { className: "try-row" }, el("span", { className: "gap" }), nope, pick));
+  return card;
+}
+
+function renderInbox(st) {
+  const lanes = allLanes(st);
+  const ready = lanes.filter((l) => l.ready).sort((a, b) => b.ready.when - a.ready.when);
+  const working = lanes.filter((l) => !l.ready && !l.verdict);
+  const n = ready.length;
+  $("#inbox-count").hidden = !n;
+  $("#inbox-count").textContent = n;
+  document.title = n ? `(${n}) localplace` : "localplace";
+
+  // Typing a reason never loses to a redraw.
+  const box = $("#inbox-list");
+  if (box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;
+  const sig = JSON.stringify([ready.map((l) => [l.key, l.ready, l.pass, l.fail, l.change, l.phone, l.tally]), working.map((l) => [l.key, l.steps, l.pass, l.fail]), st.decisions, st.hasPrivvy, [...qrOpen]]);
+  if (sig === inboxSig) return;
+  inboxSig = sig;
+
+  $("#inbox-sub").textContent = n ? `${n} version${n > 1 ? "s" : ""} waiting on you` : "";
+  if (n) box.replaceChildren(...ready.map((l) => tryCard(l, st)));
+  else box.replaceChildren(el("p", { className: "muted inbox-empty", textContent: lanes.length
+    ? "Nothing to try right now. When an agent finishes a version, it lands here with what changed and what to try."
+    : "Nothing to try yet. When your AI agent builds versions of a project with localplace, each one lands here when it's ready: what changed, what to try, and one tap to pick it or send it back." }));
+
+  $("#working").hidden = !working.length;
+  $("#working-list").replaceChildren(...working.map((l) => {
+    const b = el("button", { type: "button", className: "work-row" },
+      el("span", { className: "dot " + (l.fail ? "bad" : l.pass ? "ok" : "") }),
+      el("span", { textContent: `${l.project} · ${versionName(l)}` }),
+      el("span", { className: "muted", textContent: l.steps ? `${l.steps} step${l.steps > 1 ? "s" : ""} so far` : "just started" }));
+    b.onclick = () => openLane(l);
+    return b;
+  }));
+
+  const decs = st.decisions || [];
+  $("#decided").hidden = !decs.length;
+  $("#decided-list").replaceChildren(...decs.flatMap((d) => [
+    el("p", { className: "dec-h", textContent: d.project, title: d.path }),
+    el("ul", { className: "dec-list" }, ...d.lines.map((t) => el("li", { className: /: Picked:|^\d{4}-\d\d-\d\d: Picked/.test(t) ? "ok" : /Needs work:/.test(t) ? "bad" : "", textContent: t }))),
+  ]));
+}
 
 // Agent talk: its own loop, so typing a message never loses to a redraw.
 const talkViews = new Map(); // room id -> {box, log, last}

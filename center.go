@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -101,7 +102,7 @@ func (c *center) serve() (*http.Server, error) {
 
 func (c *center) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src http://127.0.0.1:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: http://127.0.0.1:*; connect-src 'self'; frame-src http://127.0.0.1:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-store")
@@ -201,11 +202,12 @@ type stateInfo struct {
 	LoginSupport bool        `json:"loginSupported"`
 	HasPrivvy    bool        `json:"hasPrivvy"`
 
-	Agents  []agentInfo    `json:"agents"`
-	Savings *savingsInfo   `json:"savings"`
-	Devices []pairedDevice `json:"devices"`
-	Circuit any            `json:"circuit"` // Pro: setup and live status
-	Limits  limitsInfo     `json:"limits"`
+	Agents    []agentInfo        `json:"agents"`
+	Decisions []projectDecisions `json:"decisions"` // the inbox's Decided list
+	Savings   *savingsInfo       `json:"savings"`
+	Devices   []pairedDevice     `json:"devices"`
+	Circuit   any                `json:"circuit"` // Pro: setup and live status
+	Limits    limitsInfo         `json:"limits"`
 }
 
 func (c *center) api(w http.ResponseWriter, r *http.Request) {
@@ -231,6 +233,7 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		Room  string `json:"room"`
 		Text  string `json:"text"`
 		Lane  string `json:"lane"`
+		Act   string `json:"act"`
 	}
 	if r.Method == http.MethodPost {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 40<<10)).Decode(&body); err != nil {
@@ -271,6 +274,13 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := openInPrivvy(fmt.Sprintf("http://localhost:%d/", body.Port)); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/lane-act":
+		// The inbox's Pick / Needs work, passed to the agent session that runs the lane.
+		if err := laneAct(body.Port, body.Act, body.Text); err != nil {
 			apiError(w, err.Error())
 			return
 		}
@@ -461,6 +471,14 @@ func (c *center) state() stateInfo {
 		}
 	}
 	out.Agents, out.Savings, out.Devices = agents(), savingsSummary(), pairedDevices()
+	dirs := []string{}
+	for _, a := range out.Agents {
+		for _, l := range a.Lanes {
+			dirs = append(dirs, l.Root)
+		}
+		dirs = append(dirs, a.Dir)
+	}
+	out.Decisions = inboxDecisions(dirs)
 	out.Limits = limitsInfo{Lanes: laneLimit(), Privvy: privvyLimit(), Look: lookLimit()}
 	if proCircuitInfo != nil {
 		out.Circuit = proCircuitInfo()
@@ -666,4 +684,38 @@ func openURL(u string) {
 		cmd = exec.Command("xdg-open", u)
 	}
 	cmd.Start()
+}
+
+// laneAct sends a pick or "needs work" (with why) for the lane on port to
+// the agent session that runs it, through that lane's panel.
+func laneAct(port int, act, why string) error {
+	if act != "pick" && act != "needs-work" {
+		return errors.New("unknown action")
+	}
+	for _, a := range agents() {
+		for _, l := range a.Lanes {
+			if l.Port != port || l.Panel == "" {
+				continue
+			}
+			u, err := url.Parse(l.Panel)
+			if err != nil || u.Hostname() != "127.0.0.1" {
+				return errors.New("that version's panel isn't on this computer")
+			}
+			u.Path += "/act"
+			b, _ := json.Marshal(map[string]string{"action": act, "text": why})
+			req, _ := http.NewRequest(http.MethodPost, u.String(), strings.NewReader(string(b)))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-Localplace", "1")
+			res, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+			if err != nil {
+				return errors.New("couldn't reach the agent session for that version")
+			}
+			res.Body.Close()
+			if res.StatusCode != http.StatusOK {
+				return errors.New("that version has stopped")
+			}
+			return nil
+		}
+	}
+	return errors.New("that version isn't running anymore")
 }

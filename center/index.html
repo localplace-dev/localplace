@@ -27,7 +27,8 @@
 
 <div class="layout">
 <nav id="side" class="side" aria-label="localplace">
-  <button type="button" class="nav on" data-view="home">Home</button>
+  <button type="button" class="nav on" data-view="inbox">Inbox <span id="inbox-count" class="count" hidden></span></button>
+  <button type="button" class="nav" data-view="home">Home</button>
   <button type="button" class="nav" data-view="talk">Messages</button>
   <button type="button" class="nav" data-view="sharing">Sharing</button>
   <button type="button" class="nav" data-view="circuit">Circuit</button>
@@ -40,6 +41,19 @@
 </section>
 <main>
   <p id="error" class="error" role="alert" hidden></p>
+
+  <section class="card" id="inbox" data-page="inbox">
+    <div class="card-head"><h2>Ready to try</h2><span class="muted small" id="inbox-sub"></span></div>
+    <div id="inbox-list"></div>
+  </section>
+  <section class="card" id="working" data-page="inbox" hidden>
+    <div class="card-head"><h2>Still working</h2></div>
+    <div id="working-list"></div>
+  </section>
+  <section class="card" id="decided" data-page="inbox" hidden>
+    <div class="card-head"><h2>Decided</h2><span class="muted small">your agents read these</span></div>
+    <div id="decided-list"></div>
+  </section>
 
   <section class="card" id="agents" data-page="home">
     <div class="card-head"><h2>AI agents</h2><span class="muted small" id="lane-limit"></span></div>
