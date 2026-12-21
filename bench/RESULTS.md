@@ -157,3 +157,27 @@ prompt.
   sweeps of the repo, fewer `cat`s.
 - Two runs each on a tiny app, and plain alone varied 16–23 turns. A first
   sign, not a result: next is more runs and a bigger project.
+
+## Project map on a bigger project: RealWorld API (2026-12-21, Opus 5.5, 5 runs each)
+
+`run-rw.sh` / `grade-rw.py`: gothinkster/node-express-realworld-example-app
+(Express, Prisma, Postgres, ~40 source files). Task: `readingTime` on every
+article the API returns, wherever it returns one (endpoints not listed:
+favorite/unfavorite build their reply outside the shared mapper). Graded on
+the running API (create, list, single, feed, update, favorite, unfavorite)
+plus the project's tests and a new test.
+
+| | passed | turns (avg) | input tokens (avg) | cost (avg) | time (avg) |
+|---|---|---|---|---|---|
+| plain | 5/5 | 15.0 (11–22) | 592K | $0.48 | 107s |
+| map in the prompt (~1.8K tokens) | 5/5 | 15.8 (11–21) | 558K | $0.47 | 119s |
+| localplace with `project_map` | 5/5 | 17.4 (13–25) | 657K | $0.51 | 128s |
+
+- No gain. The map in the prompt was within noise of plain (−6% input
+  tokens, +0.8 turns); Shopline's −36% did not hold on a bigger project.
+- With localplace connected, agents never called `project_map` (0 of 5),
+  despite the instructions; they paid for localplace's tool list instead.
+- Opus finds code on a 40-file repo in a few greps; the map tells it where
+  things are but it still reads those files to change them.
+- The map work found and fixed real gaps (router prefixes, call paths,
+  service-level tests), committed 9541211.

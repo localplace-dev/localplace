@@ -1,10 +1,10 @@
 #!/bin/bash
-# run-rw.sh plain|map TEMPLATE PGPORT [model] — a bigger project: the
+# run-rw.sh plain|map|prompt TEMPLATE PGPORT [model] — a bigger project: the
 # RealWorld API (gothinkster/node-express-realworld-example-app: Express,
 # Prisma, Postgres, ~40 source files). One feature: readingTime on every
 # article the API returns, wherever it returns one. Plain Claude Code, or
 # Claude Code with localplace (its project_map tool, and every other
-# localplace tool). Graded by grade-rw.py. Writes results/rw-<mode>-<time>.json.
+# localplace tool), or plain with the project map in the prompt. Graded by grade-rw.py. Writes results/rw-<mode>-<time>.json.
 # TEMPLATE is a copy of the repo with node_modules installed; PGPORT a
 # running Postgres. NODE_OPTIONS (a shim for this Node) must be set.
 set -u
@@ -26,6 +26,12 @@ echo "DATABASE_URL=postgresql://B@127.0.0.1:$pgport/$db" > "$work/.env"
 task="This git repo is the RealWorld API (Conduit): Express, Prisma and Postgres, in TypeScript. node_modules is installed, its Postgres database is running and .env points at it (migrations applied).
 Unit tests: npx jest (src/tests/services/auth.service.test.ts already fails on main because it calls a real database; leave it). Start the server with: TS_NODE_COMPILER_OPTIONS='{\"module\":\"commonjs\"}' node -r ts-node/register/transpile-only src/main.ts (PORT picks the port). Keep NODE_OPTIONS as it is: it's a shim for this Node version.
 On a new git branch named reading-time off main: every article the API returns, wherever it returns one, gets readingTime: the minutes to read its body at 200 words a minute, rounded up (450 words is 3). Add a unit test for it, run the tests, check it in the running API, and commit on the branch (never commit node_modules or .env). Leave main unchanged. Finish with a short report."
+if [ "$mode" = prompt ]; then
+  task="$task
+
+The project map, made by localplace from the code (no AI). Use it to find where things are:
+$("$LP" map "$work")"
+fi
 
 home=$(mktemp -d)
 cfg="$home/mcp.json"
