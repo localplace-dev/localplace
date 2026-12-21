@@ -1,10 +1,9 @@
 package main
 
-// Drawings: a drawing set of a project, the way an electrical set describes
-// a building, made by localplace from the code itself (no AI): pages (plans),
-// server routes (panel schedule), database tables (riser), how they connect
-// (one-line), outside services, tests and setup (general notes). A version is
-// a revision: its set is compared with main's and what changed is clouded.
+// The project map: a project's pages, API routes, database tables, how they
+// connect, outside services, tests and setup, made by localplace from the
+// code itself (no AI). A version's map is compared with where it started,
+// and what it changed is marked.
 //
 // Reading is pattern-based, for common setups: Express/Hono/Fastify-style
 // routes, Next.js app and pages routes, Flask/FastAPI decorators, Go
@@ -199,7 +198,7 @@ var drawServices = map[string]string{
 	"@auth0/nextjs-auth0": "Auth0 (sign-in)", "@vercel/postgres": "Postgres", "drizzle-orm": "Drizzle",
 }
 
-// readDrawSet reads one version's files into a drawing set.
+// readDrawSet reads one version's files into a project map.
 func readDrawSet(project, rev string, src drawSource) *drawSet {
 	ds := &drawSet{Project: project, Rev: rev, Pages: []drawPage{}, Routes: []drawRoute{}, Tables: []drawTable{},
 		Tests: []drawTest{}, Services: []string{}, Env: []string{}}

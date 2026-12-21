@@ -9,7 +9,7 @@ import (
 )
 
 // A small app with a version that adds a page, a route, a column and a
-// test: the drawing set finds each and clouds exactly those.
+// test: the project map finds each and marks exactly those as changed.
 func TestDrawings(t *testing.T) {
 	dir := t.TempDir()
 	run := func(args ...string) {
@@ -99,7 +99,7 @@ document.querySelector("button").onclick = () => fetch("/api/orders", { method: 
 	for _, c := range res.changes {
 		got[c.Sheet+" "+c.Kind+" "+c.Item] = true
 	}
-	for _, want := range []string{"plans added /history.html", "panel added GET /api/orders", "riser changed products", "notes added tests/orders.test.js"} {
+	for _, want := range []string{"pages added /history.html", "routes added GET /api/orders", "database changed products", "setup added tests/orders.test.js"} {
 		if !got[want] {
 			t.Errorf("missing %q in %v", want, res.changes)
 		}
@@ -111,14 +111,14 @@ document.querySelector("button").onclick = () => fetch("/api/orders", { method: 
 		t.Errorf("server.js is on no sheet: %v", res.other)
 	}
 	txt := res.text()
-	for _, want := range []string{"Δ GET /api/orders", "Δ /history.html", "POST /api/orders", "writes orders", "Also changed, not on a sheet: server.js"} {
+	for _, want := range []string{"Δ GET /api/orders", "Δ /history.html", "POST /api/orders", "writes orders", "Also changed, not in the map: server.js"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("text lacks %q:\n%s", want, txt)
 		}
 	}
 	html := string(renderDrawings(res.cur, res.changes, drawMeta{Version: "history", Base: res.baseName}, nil))
-	if strings.Count(html, `class="cloud"`) < 3 || !strings.Contains(html, "D-201") || strings.Contains(html, "<script") {
-		t.Error("sheets: clouds, the panel schedule, and no scripts")
+	if strings.Count(html, `class="node changed"`) < 3 || !strings.Contains(html, "API routes") || strings.Contains(html, "<script") {
+		t.Error("map: changes marked, the routes table, and no scripts")
 	}
 }
 

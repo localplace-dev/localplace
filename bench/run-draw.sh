@@ -1,8 +1,8 @@
 #!/bin/bash
-# run-draw.sh plain|set [model] — does the drawing set save an agent work?
+# run-draw.sh plain|set [model] — does the project map save an agent work?
 # One Shopline feature (orders: a route, a page, a test) by one agent, plain
-# Claude Code both ways. "set" adds the project's drawing set, made by
-# `localplace drawings` from the code (no AI), to the prompt. Graded by
+# Claude Code both ways. "set" adds the project map, made by
+# `localplace map` from the code (no AI), to the prompt. Graded by
 # grade-app.py (orders only). Writes results/draw-<mode>-<time>.json.
 set -u
 mode="$1"; model="${2:-claude-opus-5-5}"
@@ -21,8 +21,8 @@ Add tests in tests/ for the new API behavior and run npm test; run the app and c
 if [ "$mode" = set ]; then
   task="$task
 
-The project's drawing set, made by localplace from the code (no AI). Use it to find where things are:
-$("$LP" drawings "$work")"
+The project map, made by localplace from the code (no AI). Use it to find where things are:
+$("$LP" map "$work")"
 fi
 
 home=$(mktemp -d)

@@ -330,7 +330,7 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, c.state())
-	case r.Method == http.MethodGet && r.URL.Path == "/api/drawings":
+	case r.Method == http.MethodGet && r.URL.Path == "/api/map":
 		q := r.URL.Query()
 		if id := q.Get("id"); id != "" && !validVersionID(id) {
 			http.NotFound(w, r)
@@ -340,7 +340,7 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			page = []byte("<!doctype html><meta charset=utf-8><p style='font:15px Arial;padding:30px'>" + html.EscapeString(err.Error()) + "</p>")
 		}
-		// The set is a plain page: its own styles and pictures, no scripts.
+		// The map is a plain page: its own styles and pictures, no scripts.
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(page)

@@ -1,7 +1,7 @@
 package main
 
-// Drawings for agents (the drawings tool) and for people (the app's
-// Drawings button on a version).
+// The project map for agents (the project_map tool) and for people (the
+// app's Map button on a version).
 
 import (
 	"encoding/json"
@@ -13,19 +13,19 @@ import (
 	"time"
 )
 
-// drawJob is one drawing request: the version's files (a commit, or a
+// drawJob is one map request: the version's files (a commit, or a
 // folder with what's not committed yet) and what it's compared with.
 type drawJob struct {
 	root string // the project (repo) folder
 	dir  string // a folder to read as is ("" to read rev)
 	rev  string // a commit or branch to read ("" to read dir)
-	base string // what the revision is against ("" for none)
+	base string // what the changes are against ("" for none)
 }
 
 type drawResult struct {
 	cur, base *drawSet
 	changes   []drawChange
-	other     []string // changed files no sheet shows
+	other     []string // changed files the map doesn't show
 	baseName  string
 }
 
@@ -56,7 +56,7 @@ func (j drawJob) run() (*drawResult, error) {
 	}
 	res.changes = compareSets(res.base, cur)
 
-	// Changed files that no sheet shows, so nothing hides behind the set.
+	// Changed files the map doesn't show, so nothing hides behind it.
 	var changed []string
 	if j.rev != "" {
 		out, _ := git(j.root, "diff", "--name-only", j.base, j.rev)
@@ -118,7 +118,7 @@ func mergeBase(root, rev string) string {
 func (r *drawResult) text() string {
 	t := r.cur.text(r.changes, r.baseName)
 	if len(r.other) > 0 {
-		t += "  Also changed, not on a sheet: " + strings.Join(r.other, ", ") + "\n"
+		t += "  Also changed, not in the map: " + strings.Join(r.other, ", ") + "\n"
 	}
 	return t
 }
@@ -154,7 +154,7 @@ func (s *mcpServer) toolDrawings(args json.RawMessage) (string, error) {
 	}
 	out := res.text()
 	if len(out) > 40000 {
-		out = out[:40000] + "\n… (set cut short; ask for a lane to see its revision)"
+		out = out[:40000] + "\n… (map cut short; ask for a lane to see its changes)"
 	}
 	return out, nil
 }
@@ -277,10 +277,10 @@ func drawingsPage(lanePath, versionID string) ([]byte, error) {
 	return renderDrawings(res.cur, res.changes, meta, pageShots(port, res.cur)), nil
 }
 
-// localplace drawings [folder]: the drawing set as text, for a terminal or
+// localplace map [folder]: the project map as text, for a terminal or
 // for an agent that reads files (CLAUDE.md, AGENTS.md).
 func init() {
-	subcommands["drawings"] = func(args []string) {
+	subcommands["map"] = func(args []string) {
 		dir, _ := os.Getwd()
 		if len(args) > 0 {
 			dir = args[0]

@@ -1,6 +1,6 @@
 package main
 
-// Revisions and the text form of a drawing set (what agents read).
+// Changes and the text form of the project map (what agents read).
 
 import (
 	"fmt"
@@ -8,16 +8,16 @@ import (
 	"strings"
 )
 
-// drawChange is one clouded item: something a version added, removed or
-// changed on a sheet.
+// drawChange is one change: something a version added, removed or changed
+// in one part of the map.
 type drawChange struct {
-	Sheet  string `json:"sheet"` // "plans", "panel", "riser", "notes"
+	Sheet  string `json:"sheet"` // "pages", "routes", "database", "setup"
 	Kind   string `json:"kind"`  // added, removed, changed
 	Item   string `json:"item"`  // "GET /api/orders", "/orders.html", "products"
 	Detail string `json:"detail,omitempty"`
 }
 
-// compareSets lists what changed from base to cur, sheet by sheet.
+// compareSets lists what changed from base to cur, part by part.
 func compareSets(base, cur *drawSet) []drawChange {
 	var out []drawChange
 	add := func(sheet, kind, item, detail string) {
@@ -45,7 +45,7 @@ func compareSets(base, cur *drawSet) []drawChange {
 		cp[p.Path] = true
 		o, ok := bp[p.Path]
 		if !ok {
-			add("plans", "added", p.Path, p.File)
+			add("pages", "added", p.Path, p.File)
 			continue
 		}
 		var d []string
@@ -58,12 +58,12 @@ func compareSets(base, cur *drawSet) []drawChange {
 			d = append(d, "code edited")
 		}
 		if len(d) > 0 {
-			add("plans", "changed", p.Path, strings.Join(d, "; "))
+			add("pages", "changed", p.Path, strings.Join(d, "; "))
 		}
 	}
 	for _, p := range base.Pages {
 		if !cp[p.Path] {
-			add("plans", "removed", p.Path, p.File)
+			add("pages", "removed", p.Path, p.File)
 		}
 	}
 
@@ -78,7 +78,7 @@ func compareSets(base, cur *drawSet) []drawChange {
 		cr[key(r)] = true
 		o, ok := br[key(r)]
 		if !ok {
-			add("panel", "added", key(r), fmt.Sprintf("%s:%d", r.File, r.Line))
+			add("routes", "added", key(r), fmt.Sprintf("%s:%d", r.File, r.Line))
 			continue
 		}
 		var d []string
@@ -95,12 +95,12 @@ func compareSets(base, cur *drawSet) []drawChange {
 			d = append(d, "code edited")
 		}
 		if len(d) > 0 {
-			add("panel", "changed", key(r), strings.Join(d, "; "))
+			add("routes", "changed", key(r), strings.Join(d, "; "))
 		}
 	}
 	for _, r := range base.Routes {
 		if !cr[key(r)] {
-			add("panel", "removed", key(r), "")
+			add("routes", "removed", key(r), "")
 		}
 	}
 
@@ -114,14 +114,14 @@ func compareSets(base, cur *drawSet) []drawChange {
 		ct[strings.ToLower(t.Name)] = true
 		o, ok := bt[strings.ToLower(t.Name)]
 		if !ok {
-			add("riser", "added", t.Name, strings.Join(t.Columns, ", "))
+			add("database", "added", t.Name, strings.Join(t.Columns, ", "))
 		} else if d := diffList("columns", o.Columns, t.Columns); d != "" {
-			add("riser", "changed", t.Name, d)
+			add("database", "changed", t.Name, d)
 		}
 	}
 	for _, t := range base.Tables {
 		if !ct[strings.ToLower(t.Name)] {
-			add("riser", "removed", t.Name, "")
+			add("database", "removed", t.Name, "")
 		}
 	}
 
@@ -132,24 +132,24 @@ func compareSets(base, cur *drawSet) []drawChange {
 	}
 	for _, t := range cur.Tests {
 		if o, ok := btests[t.File]; !ok {
-			add("notes", "added", t.File, fmt.Sprintf("%d tests", t.Cases))
+			add("setup", "added", t.File, fmt.Sprintf("%d tests", t.Cases))
 		} else if o != t.Cases {
-			add("notes", "changed", t.File, fmt.Sprintf("tests %d → %d", o, t.Cases))
+			add("setup", "changed", t.File, fmt.Sprintf("tests %d → %d", o, t.Cases))
 		}
 		delete(btests, t.File)
 	}
 	for f := range btests {
-		add("notes", "removed", f, "")
+		add("setup", "removed", f, "")
 	}
 	if d := diffList("services", base.Services, cur.Services); d != "" {
-		add("notes", "changed", "outside services", d)
+		add("setup", "changed", "outside services", d)
 	}
 	if d := diffList("settings", base.Env, cur.Env); d != "" {
-		add("notes", "changed", "settings", d)
+		add("setup", "changed", "settings", d)
 	}
 	bs, cs := scriptList(base), scriptList(cur)
 	if d := diffList("scripts", bs, cs); d != "" {
-		add("notes", "changed", "scripts", d)
+		add("setup", "changed", "scripts", d)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return sheetOrder(out[i].Sheet) < sheetOrder(out[j].Sheet) })
 	return out
@@ -164,7 +164,7 @@ func scriptList(ds *drawSet) []string {
 }
 
 func sheetOrder(s string) int {
-	return map[string]int{"plans": 1, "panel": 2, "riser": 3, "notes": 4}[s]
+	return map[string]int{"pages": 1, "routes": 2, "database": 3, "setup": 4}[s]
 }
 
 func minusList(a, b []string) []string {
@@ -181,7 +181,7 @@ func minusList(a, b []string) []string {
 	return out
 }
 
-// clouded reports whether an item on a sheet is part of a revision.
+// clouded reports whether an item is one of the version's changes.
 func clouded(changes []drawChange, sheet, item string) *drawChange {
 	for i := range changes {
 		if changes[i].Sheet == sheet && changes[i].Item == item && changes[i].Kind != "removed" {
@@ -191,8 +191,8 @@ func clouded(changes []drawChange, sheet, item string) *drawChange {
 	return nil
 }
 
-// text is the drawing set as an agent reads it: every sheet, compact, with
-// Δ on what the revision changed.
+// text is the project map as an agent reads it: every part, compact, with
+// Δ on what the version changed.
 func (ds *drawSet) text(changes []drawChange, baseRev string) string {
 	var b strings.Builder
 	mark := func(sheet, item string) string {
@@ -201,21 +201,21 @@ func (ds *drawSet) text(changes []drawChange, baseRev string) string {
 		}
 		return "  "
 	}
-	fmt.Fprintf(&b, "DRAWING SET: %s @ %s (made by localplace from the code, no AI; a map, not a proof)\n", ds.Project, ds.Rev)
+	fmt.Fprintf(&b, "PROJECT MAP: %s @ %s (made by localplace from the code, no AI; a map, not a proof)\n", ds.Project, ds.Rev)
 	if baseRev != "" {
-		fmt.Fprintf(&b, "Revision against %s: %d clouded change(s), marked Δ.\n", baseRev, len(changes))
+		fmt.Fprintf(&b, "Changes against %s: %d, marked Δ.\n", baseRev, len(changes))
 	}
 	db := "database"
 	if len(ds.Tables) == 0 {
 		db = "no tables found"
 	}
-	fmt.Fprintf(&b, "\nD-001 ONE-LINE  %d page(s) → %d route(s) → %s (%d table(s))", len(ds.Pages), len(ds.Routes), db, len(ds.Tables))
+	fmt.Fprintf(&b, "\nOVERVIEW  %d page(s) → %d route(s) → %s (%d table(s))", len(ds.Pages), len(ds.Routes), db, len(ds.Tables))
 	if len(ds.Services) > 0 {
 		fmt.Fprintf(&b, "; services: %s", strings.Join(ds.Services, ", "))
 	}
-	b.WriteString("\n\nD-101 PLANS (pages)\n")
+	b.WriteString("\n\nPAGES\n")
 	for _, p := range ds.Pages {
-		fmt.Fprintf(&b, "%s%s  [%s]", mark("plans", p.Path), p.Path, p.File)
+		fmt.Fprintf(&b, "%s%s  [%s]", mark("pages", p.Path), p.Path, p.File)
 		if len(p.Code) > 0 {
 			fmt.Fprintf(&b, " code: %s", strings.Join(p.Code, ", "))
 		}
@@ -230,9 +230,9 @@ func (ds *drawSet) text(changes []drawChange, baseRev string) string {
 			fmt.Fprintf(&b, "      links: %s\n", strings.Join(p.Links, ", "))
 		}
 	}
-	b.WriteString("\nD-201 PANEL SCHEDULE (server routes)\n")
+	b.WriteString("\nAPI ROUTES\n")
 	for _, r := range ds.Routes {
-		fmt.Fprintf(&b, "%s%s %s  %s:%d", mark("panel", r.Method+" "+r.Path), r.Method, r.Path, r.File, r.Line)
+		fmt.Fprintf(&b, "%s%s %s  %s:%d", mark("routes", r.Method+" "+r.Path), r.Method, r.Path, r.File, r.Line)
 		if len(r.Reads) > 0 {
 			fmt.Fprintf(&b, "  reads %s", strings.Join(r.Reads, ","))
 		}
@@ -249,7 +249,7 @@ func (ds *drawSet) text(changes []drawChange, baseRev string) string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("\nD-301 RISER (database tables)\n")
+	b.WriteString("\nDATABASE\n")
 	for _, t := range ds.Tables {
 		var rs, ws []string
 		for _, r := range ds.Routes {
@@ -260,7 +260,7 @@ func (ds *drawSet) text(changes []drawChange, baseRev string) string {
 				ws = append(ws, r.Method+" "+r.Path)
 			}
 		}
-		fmt.Fprintf(&b, "%s%s(%s)  [%s]", mark("riser", t.Name), t.Name, strings.Join(t.Columns, ", "), t.File)
+		fmt.Fprintf(&b, "%s%s(%s)  [%s]", mark("database", t.Name), t.Name, strings.Join(t.Columns, ", "), t.File)
 		if len(rs) > 0 {
 			fmt.Fprintf(&b, "  read by %s", strings.Join(rs, ", "))
 		}
@@ -269,7 +269,7 @@ func (ds *drawSet) text(changes []drawChange, baseRev string) string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("\nD-401 GENERAL NOTES\n")
+	b.WriteString("\nSETUP AND TESTS\n")
 	for _, s := range ds.Scripts {
 		fmt.Fprintf(&b, "  %s: %s\n", s.Name, s.Cmd)
 	}
@@ -277,10 +277,10 @@ func (ds *drawSet) text(changes []drawChange, baseRev string) string {
 		fmt.Fprintf(&b, "  settings (.env): %s\n", strings.Join(ds.Env, ", "))
 	}
 	for _, t := range ds.Tests {
-		fmt.Fprintf(&b, "%s%s: %d test(s)\n", mark("notes", t.File), t.File, t.Cases)
+		fmt.Fprintf(&b, "%s%s: %d test(s)\n", mark("setup", t.File), t.File, t.Cases)
 	}
 	if baseRev != "" && len(changes) > 0 {
-		fmt.Fprintf(&b, "\nREVISION vs %s\n", baseRev)
+		fmt.Fprintf(&b, "\nCHANGED vs %s\n", baseRev)
 		for _, c := range changes {
 			fmt.Fprintf(&b, "  %s %s %s", c.Sheet, c.Kind, c.Item)
 			if c.Detail != "" {

@@ -501,9 +501,9 @@ function tryCard(l, st) {
     ph.onclick = () => { qrOpen.has(l.key) ? qrOpen.delete(l.key) : qrOpen.add(l.key); inboxSig = ""; renderInbox(st); };
     row.append(ph);
   }
-  const dw = el("button", { type: "button", className: "ghost", textContent: "Drawings" });
-  dw.title = "This version as a drawing set: what it changed, clouded";
-  dw.onclick = () => openDrawings("lane=" + encodeURIComponent(l.path), `${l.project} · ${versionName(l)}`);
+  const dw = el("button", { type: "button", className: "ghost", textContent: "Map" });
+  dw.title = "This version's project map: pages, API routes, database and tests, with what it changed marked";
+  dw.onclick = () => openMap("lane=" + encodeURIComponent(l.path), `${l.project} · ${versionName(l)}`);
   row.append(dw);
   card.append(row);
   if (l.phone && qrOpen.has(l.key)) {
@@ -612,13 +612,13 @@ function decideRow(card, key, project, send) {
   card.append(why, rule, el("div", { className: "try-row" }, el("span", { className: "gap" }), nope, pick));
 }
 
-function openDrawings(query, title) {
+function openMap(query, title) {
   const dlg = $("#draw-dlg"), frame = $("#draw-frame");
-  $("#draw-title").textContent = "Drawings · " + title;
+  $("#draw-title").textContent = "Map · " + title;
   $("#draw-wait").hidden = false;
   frame.hidden = true;
   frame.onload = () => { $("#draw-wait").hidden = true; frame.hidden = false; };
-  frame.src = "/api/drawings?" + query;
+  frame.src = "/api/map?" + query;
   dlg.showModal();
 }
 $("#draw-close").addEventListener("click", () => { $("#draw-dlg").close(); $("#draw-frame").src = "about:blank"; });
@@ -657,9 +657,9 @@ function savedCard(v, st) {
     stop.onclick = () => act("/api/version-stop", { id: v.id });
     row.append(stop);
   }
-  const dw = el("button", { type: "button", className: "ghost", textContent: "Drawings" });
-  dw.title = "This version as a drawing set: what it changed, clouded";
-  dw.onclick = () => openDrawings("id=" + encodeURIComponent(v.id), `${v.project} · ${v.name.replace(/^lane\//, "")}`);
+  const dw = el("button", { type: "button", className: "ghost", textContent: "Map" });
+  dw.title = "This version's project map: pages, API routes, database and tests, with what it changed marked";
+  dw.onclick = () => openMap("id=" + encodeURIComponent(v.id), `${v.project} · ${v.name.replace(/^lane\//, "")}`);
   row.append(dw);
   card.append(row);
   if (v.running && v.running.phone && qrOpen.has(key)) {
