@@ -237,8 +237,8 @@ func renderDrawings(ds *drawSet, ch []drawChange, m drawMeta, shots map[string][
 		if tests == "" {
 			tests = `<span class="warn">no test found</span>`
 		}
-		fmt.Fprintf(&ps, `<tr%s><td><code>%s %s</code>%s%s</td><td><code>%s:%d</code></td><td>%s</td><td>%s</td><td>%s</td></tr>`,
-			cls, esc(r.Method), esc(r.Path), tag, note, esc(r.File), r.Line, esc(strings.Join(dbs, "; ")), esc(strings.Join(r.Pages, ", ")), tests)
+		fmt.Fprintf(&ps, `<tr%s><td><code>%s %s</code>%s%s</td><td><code>%s:%d</code>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>`,
+			cls, esc(r.Method), esc(r.Path), tag, note, esc(r.File), r.Line, usesHTML(r.Uses), esc(strings.Join(dbs, "; ")), esc(strings.Join(r.Pages, ", ")), tests)
 	}
 	ps.WriteString(`</table>`)
 	if len(ds.Routes) == 0 {
@@ -303,6 +303,13 @@ func renderDrawings(ds *drawSet, ch []drawChange, m drawMeta, shots map[string][
 	return b.Bytes()
 }
 
+func usesHTML(u []string) string {
+	if len(u) == 0 {
+		return ""
+	}
+	return `<div class="muted uses">uses ` + esc(strings.Join(u, " · ")) + `</div>`
+}
+
 func partName(c drawChange) string {
 	if c.Sheet == "setup" && isTestFile(c.Item) {
 		return "Tests"
@@ -342,7 +349,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}
 th{text-align:left;font-size:12px;color:#5c6370;font-weight:600;padding:8px 10px;border-bottom:1px solid #dfe2e7}
 td{padding:9px 10px;border-bottom:1px solid #eef0f3;vertical-align:top}
 tr.changed td{background:#fff6f6}tr.changed td:first-child{box-shadow:inset 3px 0 0 #e03131}
-.why{color:#c42020;font-size:12px;margin-top:3px}
+.why{color:#c42020;font-size:12px;margin-top:3px}.uses{font-size:12px;margin-top:3px}
 .pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
 .page{border:1px solid #dfe2e7;border-radius:8px;padding:12px 14px}
 .page.changed{border:2px solid #e03131;padding:11px 13px}

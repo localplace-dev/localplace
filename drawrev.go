@@ -248,6 +248,9 @@ func (ds *drawSet) text(changes []drawChange, baseRev string) string {
 			b.WriteString("  (no test found)")
 		}
 		b.WriteString("\n")
+		if len(r.Uses) > 0 {
+			fmt.Fprintf(&b, "      uses %s\n", strings.Join(r.Uses, " · "))
+		}
 	}
 	b.WriteString("\nDATABASE\n")
 	for _, t := range ds.Tables {

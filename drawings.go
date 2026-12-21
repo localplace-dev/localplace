@@ -58,7 +58,9 @@ type drawRoute struct {
 	Line   int      `json:"line"`
 	Reads  []string `json:"reads"`
 	Writes []string `json:"writes"`
-	Sum    string   `json:"sum"`   // fingerprint of its code, to spot edits
+	Uses   []string `json:"uses"` // the app's own functions it calls, two levels deep: "file: fn, fn"
+	Sum    string   `json:"sum"`  // fingerprint of its code, to spot edits
+	body   string
 	Pages  []string `json:"pages"` // pages that call it
 	Tests  []string `json:"tests"` // test files that hit it
 }
@@ -173,6 +175,7 @@ var (
 	reRead       = regexp.MustCompile(`(?i)\b(?:FROM|JOIN)\s+["` + "`" + `]?(\w+)`)
 	rePrismaUse  = regexp.MustCompile(`\bprisma\.(\w+)\.(find\w*|count|aggregate|groupBy|create\w*|update\w*|delete\w*|upsert)`)
 	reFetch      = regexp.MustCompile(`\b(?:fetch|axios\.(get|post|put|patch|delete))\(\s*(['"` + "`" + `])(/[^'"` + "`" + `?$]*)`)
+	reMount      = regexp.MustCompile(`\.use\(\s*['"](/[\w\-/]+)['"]\s*,`)
 	reLiteral    = regexp.MustCompile(`(['"` + "`" + `])(/[\w\-./]+)`)
 	reMethodOpt  = regexp.MustCompile(`method\s*:\s*['"](\w+)['"]`)
 	reScriptSrc  = regexp.MustCompile(`<script[^>]*\bsrc\s*=\s*["']([^"']+)["']`)
@@ -239,6 +242,14 @@ func readDrawSet(project, rev string, src drawSource) *drawSet {
 			}
 		}
 	}
+	models := map[string]bool{} // Prisma models, so relation fields aren't taken for columns
+	for _, n := range names {
+		if path.Ext(n) == ".prisma" {
+			for _, m := range rePrisma.FindAllStringSubmatch(get(n), -1) {
+				models[m[1]] = true
+			}
+		}
+	}
 	for _, n := range names {
 		ext := path.Ext(n)
 		if ext != ".sql" && !drawCodeExt[ext] && ext != ".prisma" {
@@ -249,7 +260,9 @@ func readDrawSet(project, rev string, src drawSource) *drawSet {
 			addCol(m[1], n, sqlColumns(m[2])...)
 		}
 		for _, m := range reAlterAdd.FindAllStringSubmatch(s, -1) {
-			addCol(m[1], n, m[2])
+			if !sqlKeyword(m[2]) {
+				addCol(m[1], n, m[2])
+			}
 		}
 		if reCreate.MatchString(s) || reAlterAdd.MatchString(s) || (ext == ".prisma" && rePrisma.MatchString(s)) {
 			ds.defs = append(ds.defs, n)
@@ -260,6 +273,10 @@ func readDrawSet(project, rev string, src drawSource) *drawSet {
 				for _, ln := range strings.Split(m[2], "\n") {
 					f := strings.Fields(ln)
 					if len(f) >= 2 && !strings.HasPrefix(f[0], "@") && !strings.HasPrefix(f[0], "//") {
+						typ := strings.TrimRight(f[1], "?[]")
+						if models[typ] || strings.HasSuffix(f[1], "[]") {
+							continue // a relation, not a column
+						}
 						cols = append(cols, f[0])
 					}
 				}
@@ -274,7 +291,8 @@ func readDrawSet(project, rev string, src drawSource) *drawSet {
 
 	// Helper functions anywhere in the code, so a route that calls one
 	// gets the tables that function touches.
-	funcs := map[string]string{} // name -> body text
+	funcs := map[string]string{}    // name -> body text
+	funcFile := map[string]string{} // name -> the file defining it
 	for _, n := range names {
 		if !drawCodeExt[path.Ext(n)] || isTestFile(n) {
 			continue
@@ -294,6 +312,7 @@ func readDrawSet(project, rev string, src drawSource) *drawSet {
 			}
 			if name != "" && funcs[name] == "" {
 				funcs[name] = s[l[0]:min(end, l[0]+6000)]
+				funcFile[name] = n
 			}
 		}
 	}
@@ -331,7 +350,22 @@ func readDrawSet(project, rev string, src drawSource) *drawSet {
 		return keys(r), keys(w)
 	}
 
-	// Routes.
+	// Routes. Routers mounted under one prefix (Router().use("/api", api))
+	// get it in front of their paths.
+	mounts := map[string]bool{}
+	for _, n := range names {
+		if ext := path.Ext(n); drawCodeExt[ext] && ext != ".py" && ext != ".go" && !isTestFile(n) {
+			for _, m := range reMount.FindAllStringSubmatch(get(n), -1) {
+				mounts[strings.TrimRight(m[1], "/")] = true
+			}
+		}
+	}
+	mountPrefix := ""
+	if len(mounts) == 1 {
+		for k := range mounts {
+			mountPrefix = k
+		}
+	}
 	for _, n := range names {
 		ext := path.Ext(n)
 		if !drawCodeExt[ext] || isTestFile(n) {
@@ -374,6 +408,17 @@ func readDrawSet(project, rev string, src drawSource) *drawSet {
 			}
 		}
 		sort.Slice(hits, func(i, j int) bool { return hits[i].at < hits[j].at })
+		onRouter := func(at int) bool { // router.get(...), not app.get(...)
+			w := s[at:]
+			if i := strings.IndexByte(w, '.'); i > 0 {
+				w = w[:i]
+			}
+			switch w {
+			case "router", "api", "r":
+				return true
+			}
+			return false
+		}
 		for i, h := range hits {
 			end := len(s)
 			if i+1 < len(hits) && hits[i+1].at > h.at {
@@ -383,8 +428,45 @@ func readDrawSet(project, rev string, src drawSource) *drawSet {
 				end = e
 			}
 			r, w := touch(s[h.at:end])
-			ds.Routes = append(ds.Routes, drawRoute{Method: h.method, Path: h.path, File: n, Sum: drawSum(s[h.at:end]),
+			p := h.path
+			if mountPrefix != "" && (ext == ".js" || ext == ".ts" || ext == ".mjs" || ext == ".cjs") && onRouter(h.at) && !strings.HasPrefix(p, mountPrefix+"/") && p != mountPrefix {
+				p = strings.TrimSuffix(mountPrefix+p, "/")
+			}
+			ds.Routes = append(ds.Routes, drawRoute{Method: h.method, Path: p, File: n, Sum: drawSum(s[h.at:end]), body: s[h.at:end],
 				Line: strings.Count(s[:h.at], "\n") + 1, Reads: r, Writes: w, Pages: []string{}, Tests: []string{}})
+		}
+	}
+
+	// What each route's code calls in the app's own code, two levels deep,
+	// grouped by file: where to look to change what it does.
+	for i := range ds.Routes {
+		r := &ds.Routes[i]
+		byFile := map[string][]string{}
+		seen := map[string]bool{}
+		var walk func(body string, depth int)
+		walk = func(body string, depth int) {
+			for _, c := range reCallName.FindAllStringSubmatch(body, -1) {
+				name := c[1]
+				f, ok := funcFile[name]
+				if !ok || seen[name] || len(seen) >= 12 {
+					continue
+				}
+				seen[name] = true
+				byFile[f] = append(byFile[f], name)
+				if depth < 2 {
+					walk(funcs[name], depth+1)
+				}
+			}
+		}
+		walk(r.body, 1)
+		files := make([]string, 0, len(byFile))
+		for f := range byFile {
+			files = append(files, f)
+		}
+		sort.Strings(files)
+		r.Uses = []string{}
+		for _, f := range files {
+			r.Uses = append(r.Uses, f+": "+strings.Join(byFile[f], ", "))
 		}
 	}
 
@@ -502,8 +584,25 @@ func readDrawSet(project, rev string, src drawSource) *drawSet {
 		}
 		s := get(n)
 		ds.Tests = append(ds.Tests, drawTest{File: n, Cases: len(reTestCase.FindAllString(s, -1))})
+		// Functions the test imports from the app's own code: a route that
+		// calls one of them is covered too (service-level tests).
+		imported := map[string]bool{}
+		for _, m := range reImport.FindAllStringSubmatch(s, -1) {
+			for _, f := range resolveImport(n, m[1], have) {
+				imported[f] = true
+			}
+		}
 		for i := range ds.Routes {
-			if testHits(s, ds.Routes[i], ds.Routes) {
+			hit := testHits(s, ds.Routes[i], ds.Routes)
+			if !hit && len(imported) > 0 {
+				for _, c := range reCallName.FindAllStringSubmatch(ds.Routes[i].body, -1) {
+					if imported[funcFile[c[1]]] && strings.Contains(s, c[1]) {
+						hit = true
+						break
+					}
+				}
+			}
+			if hit {
 				ds.Routes[i].Tests = appendUnique(ds.Routes[i].Tests, n)
 			}
 		}
@@ -613,6 +712,14 @@ func handlerEnd(s string, at int, ext string) int {
 func drawSum(s string) string {
 	h := sha256.Sum256([]byte(strings.Join(strings.Fields(s), " ")))
 	return hex.EncodeToString(h[:6])
+}
+
+func sqlKeyword(w string) bool {
+	switch strings.ToUpper(w) {
+	case "CONSTRAINT", "FOREIGN", "PRIMARY", "UNIQUE", "CHECK", "INDEX", "KEY":
+		return true
+	}
+	return false
 }
 
 func sqlColumns(body string) []string {
@@ -803,6 +910,9 @@ func testHits(src string, r drawRoute, all []drawRoute) bool {
 }
 
 func isTestFile(n string) bool {
+	if !drawCodeExt[path.Ext(n)] {
+		return false
+	}
 	b := path.Base(n)
 	return strings.HasPrefix(n, "tests/") || strings.HasPrefix(n, "test/") || strings.Contains(n, "/__tests__/") ||
 		strings.Contains(b, ".test.") || strings.Contains(b, ".spec.") || strings.HasPrefix(b, "test_") || strings.HasSuffix(b, "_test.go")
