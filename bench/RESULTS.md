@@ -138,3 +138,22 @@ tools, told to use a lane. Same features and grader as the Shopline run.
 Verdict: on this app, running agents in parallel is not where plain breaks.
 The one real failure (a fixed second port) wasn't handled by localplace
 either.
+
+## Drawing set: one Shopline feature (2026-12-21, Opus 5.5, 2 runs each)
+
+`run-draw.sh`: one agent builds the orders feature (route, page, test,
+commit). Plain Claude Code both ways; "set" adds the project's drawing set
+(`localplace drawings`, read from the code without AI, ~250 tokens) to the
+prompt.
+
+| | passed | turns | input tokens | cost | time |
+|---|---|---|---|---|---|
+| plain | 2/2 | 23, 16 | 728K, 636K | $0.82, $0.50 | 140s, 114s |
+| with the set | 2/2 | 12, 13 | 424K, 452K | $0.56, $0.40 | 83s, 87s |
+
+- Averages: turns 19.5 → 12.5 (−36%), input tokens 682K → 438K (−36%),
+  cost $0.66 → $0.48 (−27%), time 127s → 85s (−33%). Both passed every check.
+- The agents with the set skipped most of the looking around: no `for`/`ls`
+  sweeps of the repo, fewer `cat`s.
+- Two runs each on a tiny app, and plain alone varied 16–23 turns. A first
+  sign, not a result: next is more runs and a bigger project.
