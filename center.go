@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"net"
@@ -329,6 +330,20 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, c.state())
+	case r.Method == http.MethodGet && r.URL.Path == "/api/drawings":
+		q := r.URL.Query()
+		if id := q.Get("id"); id != "" && !validVersionID(id) {
+			http.NotFound(w, r)
+			return
+		}
+		page, err := drawingsPage(q.Get("lane"), q.Get("id"))
+		if err != nil {
+			page = []byte("<!doctype html><meta charset=utf-8><p style='font:15px Arial;padding:30px'>" + html.EscapeString(err.Error()) + "</p>")
+		}
+		// The set is a plain page: its own styles and pictures, no scripts.
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(page)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/version-shot":
 		id := r.URL.Query().Get("id")
 		if !validVersionID(id) {

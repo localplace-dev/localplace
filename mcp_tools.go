@@ -82,6 +82,11 @@ func (s *mcpServer) toolList() []tool {
 				"timeout": {"integer", "seconds per lane (default 600)"},
 			}),
 			run: s.toolLanesRun},
+		{name: "drawings",
+			desc: "The project's drawing set: every page (its controls and the API calls it makes), every server route (file:line, the tables it reads and writes, the pages that call it, the tests that hit it), every database table and its columns, outside services, setup and settings. Read from the code by localplace, without AI. " +
+				"Read it first to find where things are instead of searching files. With name: that lane's version as a revision, with what it changed marked Δ against where it started, plus changed files no sheet shows.",
+			schema: schema(nil, map[string][2]string{"name": {"string", "lane name (leave out for the project as it is)"}}),
+			run:    s.toolDrawings},
 		{name: "lane_diff",
 			desc:   "What changed in a lane since it started: files and the diff (new files included).",
 			schema: schema([]string{"name"}, map[string][2]string{"name": {"string", "lane name"}, "stat": {"boolean", "only the list of changed files"}}),

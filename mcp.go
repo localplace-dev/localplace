@@ -54,6 +54,8 @@ type mcpServer struct {
 }
 
 const mcpInstructions = `localplace runs on the user's computer and keeps their app on their own machines.
+To find where things are, call drawings first: the project's map (pages, server routes with file:line,
+database tables, which tests cover what), read from the code, instead of searching through files.
 Use it to: show the app on the user's phone (share: returns a QR code and link to show them);
 run several versions side by side in "lanes" (lane_start: a git branch/commit or folder, each in
 its own worktree and port) and test them against each other (check, compare); and open any of

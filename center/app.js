@@ -501,6 +501,10 @@ function tryCard(l, st) {
     ph.onclick = () => { qrOpen.has(l.key) ? qrOpen.delete(l.key) : qrOpen.add(l.key); inboxSig = ""; renderInbox(st); };
     row.append(ph);
   }
+  const dw = el("button", { type: "button", className: "ghost", textContent: "Drawings" });
+  dw.title = "This version as a drawing set: what it changed, clouded";
+  dw.onclick = () => openDrawings("lane=" + encodeURIComponent(l.path), `${l.project} · ${versionName(l)}`);
+  row.append(dw);
   card.append(row);
   if (l.phone && qrOpen.has(l.key)) {
     card.append(el("div", { className: "try-qr" }, el("img", { src: l.phone, alt: "QR code: open this version on your phone" }),
@@ -608,6 +612,17 @@ function decideRow(card, key, project, send) {
   card.append(why, rule, el("div", { className: "try-row" }, el("span", { className: "gap" }), nope, pick));
 }
 
+function openDrawings(query, title) {
+  const dlg = $("#draw-dlg"), frame = $("#draw-frame");
+  $("#draw-title").textContent = "Drawings · " + title;
+  $("#draw-wait").hidden = false;
+  frame.hidden = true;
+  frame.onload = () => { $("#draw-wait").hidden = true; frame.hidden = false; };
+  frame.src = "/api/drawings?" + query;
+  dlg.showModal();
+}
+$("#draw-close").addEventListener("click", () => { $("#draw-dlg").close(); $("#draw-frame").src = "about:blank"; });
+
 // A version kept after its agent session ended: the app starts it to try.
 function savedCard(v, st) {
   const key = "saved:" + v.id;
@@ -642,6 +657,10 @@ function savedCard(v, st) {
     stop.onclick = () => act("/api/version-stop", { id: v.id });
     row.append(stop);
   }
+  const dw = el("button", { type: "button", className: "ghost", textContent: "Drawings" });
+  dw.title = "This version as a drawing set: what it changed, clouded";
+  dw.onclick = () => openDrawings("id=" + encodeURIComponent(v.id), `${v.project} · ${v.name.replace(/^lane\//, "")}`);
+  row.append(dw);
   card.append(row);
   if (v.running && v.running.phone && qrOpen.has(key)) {
     const qr = el("div", { className: "qr" });
