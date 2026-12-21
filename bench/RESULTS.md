@@ -110,3 +110,31 @@ rendered page and committed. Graded in clean checkouts by grade-app.py.
 One run each (two more were cut off by a usage limit and don't count).
 Same result both ways. Target for the next phase: a third of plain's
 turns, cost and time on this task.
+
+## Three agents at once: Shopline (2026-12-20, Opus 5.5, 1 run each)
+
+`run-parallel.sh`: three agents started at the same moment on one computer, one
+per branch (search, orders, stock). Plain: each in its own git worktree (the
+usual way today). localplace: each in the project folder with localplace's
+tools, told to use a lane. Same features and grader as the Shopline run.
+
+| | features | wall time | turns (3 agents) | cost | project folder |
+|---|---|---|---|---|---|
+| plain + worktrees | 3/3 | 172s | 52 | $2.01 | untouched |
+| localplace | 3/3 | 124s | 75 | $2.13 | untouched |
+
+- Nothing broke for plain. Worktrees plus `PORT` were enough; each worktree's
+  `.env` points at its own database file, so the databases never met.
+- Both hit the same real clash: Vite's live-reload uses a fixed port (24678),
+  so the second copy of the app crashes or logs a websocket error. Plain saw
+  EADDRINUSE; localplace agents saw it through `look`'s console errors. Lanes
+  give each version its own app port but not its other ports.
+- Both fixed it the same way, in `server.js`, outside their feature: 2 of 3
+  branches in each run carry that same unrelated change.
+- localplace finished 48s sooner (the slowest agent) but took 23 more turns and
+  $0.12 more (tool loading, brief, rules, lane_ready).
+- One run each: too few to call the time difference real.
+
+Verdict: on this app, running agents in parallel is not where plain breaks.
+The one real failure (a fixed second port) wasn't handled by localplace
+either.

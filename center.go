@@ -198,6 +198,7 @@ type stateInfo struct {
 	Theme        string      `json:"theme"` // "space" or "classic" (also privvy's)
 	AccountURL   string      `json:"accountURL"`
 	Shares       []shareInfo `json:"shares"`
+	Phone        []phoneApp  `json:"phone"` // apps with a phone switch, on or off
 	Detected     []int       `json:"detected"`
 	StartAtLogin bool        `json:"startAtLogin"`
 	LoginSupport bool        `json:"loginSupported"`
@@ -257,13 +258,13 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && r.URL.Path == "/api/state":
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/share":
-		if err := c.start(body.Port); err != nil {
+		if err := c.switchPhone(body.Port, true); err != nil {
 			apiError(w, err.Error())
 			return
 		}
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/stop":
-		c.stop(body.Port)
+		c.switchPhone(body.Port, false)
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/privvy":
 		c.mu.Lock()
@@ -678,9 +679,14 @@ func (c *center) state() stateInfo {
 	for _, s := range shares {
 		ours[s.a.port] = true
 	}
+	out.Phone = c.phoneApps()
+	known := map[int]bool{}
+	for _, a := range out.Phone {
+		known[a.Port] = true
+	}
 	out.Detected = []int{}
 	for _, p := range detectPorts(commonPorts) {
-		if !shared[p] && !ours[p] {
+		if !shared[p] && !ours[p] && !known[p] {
 			out.Detected = append(out.Detected, p)
 		}
 	}
@@ -818,6 +824,7 @@ func runCommandCenter(args ...string) {
 		os.WriteFile(centerInfoPath(), b, 0o600)
 	}
 	defer os.Remove(centerInfoPath())
+	c.restorePhones() // apps you left on for your phone
 
 	if !background {
 		c.openAt(hash)

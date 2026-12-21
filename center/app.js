@@ -252,6 +252,16 @@ function render(st) {
   const shares = $("#shares");
   shares.replaceChildren(...(st.shares || []).map((s) => renderShare(s, st.hasPrivvy)));
 
+  const off = (st.phone || []).filter((a) => !a.on);
+  $("#phone-off").hidden = off.length === 0;
+  $("#phone-off-list").replaceChildren(...off.map((a) => {
+    const b = el("button", { type: "button", textContent: "Turn on" });
+    b.onclick = () => act("/api/share", { port: a.port });
+    const bits = [a.devices === 1 ? "1 phone paired" : a.devices ? `${a.devices} phones paired` : "no phone paired yet"];
+    if (!a.appUp) bits.push("app not running");
+    return el("p", { className: "phone-row" }, el("b", { textContent: a.target }), el("span", { className: "muted", textContent: " · " + bits.join(" · ") + " " }), b);
+  }));
+
   const det = $("#detected");
   if (st.detected.length) {
     det.replaceChildren(...st.detected.map((p) => {

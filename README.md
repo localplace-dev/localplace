@@ -80,6 +80,10 @@ Get the file for your computer from the [Releases page](../../releases/latest):
 Opening localplace without anything after it (double-click, or just `localplace`) starts the **command center**: a menu bar / tray icon and a small page that
 
 - finds the dev servers running on this computer and shares one with a click,
+- has a **phone switch** for each app you've shown on a phone, in the menu bar and on the
+  Phone page: turn it on and your paired phone reconnects, turn it off and it stops. Apps you
+  leave on come back on by themselves when localplace starts again (after a restart, or at
+  login),
 - shows the QR code and links,
 - shows the **AI agents** using localplace: each lane (version) they're trying, what passed and
   failed, and its test record, with **Open in privvy**,

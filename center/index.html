@@ -30,7 +30,7 @@
   <button type="button" class="nav on" data-view="inbox">Inbox <span id="inbox-count" class="count" hidden></span></button>
   <button type="button" class="nav" data-view="home">Home</button>
   <button type="button" class="nav" data-view="talk">Messages</button>
-  <button type="button" class="nav" data-view="sharing">Sharing</button>
+  <button type="button" class="nav" data-view="sharing">Phone</button>
   <button type="button" class="nav" data-view="circuit">Circuit</button>
   <button type="button" class="nav" data-view="settings">Settings</button>
   <div id="nav-lanes"><p class="nav-h">Versions</p><p class="muted small nav-empty">When your AI agent runs versions of a project, they show up here.</p></div>
@@ -111,6 +111,11 @@
   </section>
 
   <section id="shares" data-page="sharing"></section>
+
+  <section class="card" id="phone-off" data-page="sharing" hidden>
+    <div class="card-head"><h2>Off for your phone</h2><span class="muted small">turn one on and your paired phone reconnects</span></div>
+    <div id="phone-off-list"></div>
+  </section>
 
   <section class="card" id="start" data-page="sharing">
     <h2>Share an app</h2>
@@ -212,7 +217,7 @@
       <div class="head-actions">
         <button class="ghost privvy" type="button" title="Open in a privvy window with no cookies, cache or logins">Open clean in privvy</button>
         <a class="ghost button privvy-get" href="https://localplace.dev/privvy/" target="_blank" rel="noopener" hidden>Get privvy (free)</a>
-        <button class="ghost stop" type="button">Stop</button>
+        <button class="ghost stop" type="button" title="Turn this app off for your phone. It stays off until you turn it on again.">Turn off</button>
       </div>
     </div>
     <div class="share-body">

@@ -38,10 +38,24 @@ ln -sf "$bin" "$link"
 
 say "Installed $("$bin" -version) to $dest/localplace.app"
 say "Command: $link"
+# Make 'localplace' work in new terminals: add its folder to the shell's
+# PATH, once, in the profile that shell reads at start.
+dir=$(dirname "$link")
 case ":$PATH:" in
-  *":$(dirname "$link"):"*) ;;
-  *) say "Add this to your shell profile so 'localplace' works everywhere:"
-     say "  export PATH=\"$(dirname "$link"):\$PATH\"" ;;
+  *":$dir:"*) ;;
+  *) case "$(basename "${SHELL:-zsh}")" in
+       bash) profile="$HOME/.bash_profile" ;;
+       zsh) profile="$HOME/.zshrc" ;;
+       *) profile="" ;;
+     esac
+     line="export PATH=\"$dir:\$PATH\"  # added by localplace"
+     if [ -n "$profile" ] && ! grep -qs "added by localplace" "$profile"; then
+       printf '\n%s\n' "$line" >> "$profile"
+       say "Added $dir to your PATH in $profile. Open a new terminal window, or run: source $profile"
+     elif [ -z "$profile" ]; then
+       say "Add this to your shell profile so 'localplace' works everywhere:"
+       say "  $line"
+     fi ;;
 esac
 # A running localplace app is the old version: restart it on the new one.
 # Only the app (its PID is in command-center.json), never an AI agent's
@@ -53,7 +67,7 @@ if [ -n "$pid" ] && ps -p "$pid" -o comm= 2>/dev/null | grep -q localplace; then
   i=0; while ps -p "$pid" >/dev/null 2>&1 && [ $i -lt 20 ]; do sleep 0.25; i=$((i+1)); done
   open -a "$dest/localplace.app" --args app
   say ""
-  say "Restarted localplace on the new version. Apps you were sharing need sharing again."
+  say "Restarted localplace on the new version. Apps you left on for your phone come back on by themselves."
 else
   open -a "$dest/localplace.app" --args app 2>/dev/null || true
 fi
