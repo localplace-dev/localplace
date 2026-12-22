@@ -200,6 +200,7 @@ type stateInfo struct {
 	AccountURL   string      `json:"accountURL"`
 	Shares       []shareInfo `json:"shares"`
 	Phone        []phoneApp  `json:"phone"` // apps with a phone switch, on or off
+	Power        powerInfo   `json:"power"` // sleep, which cuts phones off
 	Detected     []int       `json:"detected"`
 	StartAtLogin bool        `json:"startAtLogin"`
 	LoginSupport bool        `json:"loginSupported"`
@@ -505,6 +506,12 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/sleep-seen":
+		if err := dismissSleep(); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
 	case strings.HasPrefix(r.URL.Path, "/api/talk"):
 		talkAPI(w, r, body.Name, body.Room, body.Text, body.Code, body.Lane)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/quit":
@@ -695,6 +702,7 @@ func (c *center) state() stateInfo {
 		ours[s.a.port] = true
 	}
 	out.Phone = c.phoneApps()
+	out.Power = powerNow(time.Now())
 	known := map[int]bool{}
 	for _, a := range out.Phone {
 		known[a.Port] = true
@@ -840,6 +848,7 @@ func runCommandCenter(args ...string) {
 	}
 	defer os.Remove(centerInfoPath())
 	c.restorePhones() // apps you left on for your phone
+	go watchSleep(c.quit)
 
 	if !background {
 		c.openAt(hash)

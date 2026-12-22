@@ -252,6 +252,7 @@ function render(st) {
   const shares = $("#shares");
   shares.replaceChildren(...(st.shares || []).map((s) => renderShare(s, st.hasPrivvy)));
 
+  renderSleep(st);
   const off = (st.phone || []).filter((a) => !a.on);
   $("#phone-off").hidden = off.length === 0;
   $("#phone-off-list").replaceChildren(...off.map((a) => {
@@ -400,6 +401,27 @@ let view = "inbox";     // inbox | home | talk | sharing | circuit | settings | 
 let viewLane = null;    // {key, name, branch, port, panel} while a branch is open
 
 function laneKey(a, l) { return a.dir + "|" + l.name; }
+
+// Phones can't reach a sleeping computer: say so before (the lid) and after.
+function renderSleep(st) {
+  const p = st.power || {};
+  const on = (st.phone || []).some((a) => a.on);
+  const slept = on && p.sleptTo > 0, lid = on && p.laptop;
+  $("#phone-sleep").hidden = !slept && !lid;
+  $("#slept").hidden = !slept;
+  $("#lid-warn").hidden = !lid;
+  if (slept) {
+    const today = new Date().toDateString();
+    const at = (ms) => {
+      const d = new Date(ms), t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      return d.toDateString() === today ? t : `${d.toLocaleDateString([], { weekday: "short" })} ${t}`;
+    };
+    $("#slept-text").textContent = `This computer was asleep from ${at(p.sleptFrom)} to ${at(p.sleptTo)}, so your phone couldn't reach your apps.`;
+  }
+  if (lid) $("#lid-warn").textContent = "Keep the lid open while you use your phone. Closing it usually puts this Mac to sleep, and your phone can't reach your apps until you open it again."
+    + (p.onBattery ? ` It's on battery (${p.percent}%).` : "");
+}
+$("#slept-ok").onclick = () => act("/api/sleep-seen", {});
 
 function renderNav(st) {
   const box = $("#nav-lanes");
