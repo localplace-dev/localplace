@@ -126,7 +126,7 @@ const COMPARE = [
 
 const FAQ = [
   ["What does the license check send?",
-    "Only your license key, and only when it's about to run out, so it can be renewed automatically. No usage, no device list, no app or network details. The key is checked on your computer; the free version never connects anywhere."],
+    "Only your license key, and only when it's about to run out, so it can be renewed automatically. No usage, no device list, no app or network details. The key is checked on your computer; the free version doesn't connect anywhere by itself. If you turn on a project home, it talks to your own git host, such as GitHub."],
   ["What happens if a payment fails or I cancel?",
     "Pro keeps working for 14 days past the paid-through date, then localplace goes back to the free version. Nothing breaks: your one phone keeps working."],
   ["How do I get started after buying?",

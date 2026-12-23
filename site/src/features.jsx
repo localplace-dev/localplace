@@ -71,7 +71,7 @@ const FAQ = [
   ["Is the connection encrypted?",
     "It's plain HTTP between phone and computer, like localhost itself. Use networks you trust, such as home Wi-Fi or your hotspot. localplace Pro adds trusted HTTPS."],
   ["Does anything go through your servers?",
-    "No. Traffic goes straight from your phone to your computer. The free version never connects to the internet at all. Pro checks its license on your computer and renews it by sending only the license key, no usage or device data."],
+    "No. Traffic goes straight from your phone to your computer. The free version doesn't connect to the internet by itself; if you turn on a project home, it talks to your own git host, such as GitHub, and nowhere else. Pro checks its license on your computer and renews it by sending only the license key, no usage or device data."],
   ["Why does it say my computer already has a paired phone?",
     "The free version pairs one phone per app. Run localplace forget all on the computer and scan again, or get Pro for more devices."],
   ["It says \"Your app isn't running\"",
