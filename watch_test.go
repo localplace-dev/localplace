@@ -33,7 +33,7 @@ func TestLaneWatch(t *testing.T) {
 	if text, isErr := c.tool("lane_watch", map[string]any{"name": "w", "command": test}); isErr {
 		t.Fatalf("lane_watch: %s", text)
 	}
-	wt := filepath.Join(os.TempDir(), "localplace-lanes", filepath.Base(repo)+"-w")
+	wt := filepath.Join(os.TempDir(), "localplace-lanes", laneFolder(repo, "w"))
 	waitFor := func(want string) {
 		t.Helper()
 		deadline := time.Now().Add(15 * time.Second)

@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -299,6 +301,13 @@ func (b *lab) stopAll() {
 	}
 }
 
+// laneFolder names a lane's checkout. Two projects can share a folder name
+// (~/work/app and ~/old/app), so the whole path counts.
+func laneFolder(repo, name string) string {
+	h := sha256.Sum256([]byte(repo))
+	return filepath.Base(repo) + "-" + hex.EncodeToString(h[:3]) + "-" + name
+}
+
 // prepare picks the folder (a new worktree for a ref), the port, and runs setup.
 func (l *lane) prepare() error {
 	dir := l.Dir
@@ -335,7 +344,7 @@ func (l *lane) prepare() error {
 		if err != nil || sub == ".." || strings.HasPrefix(sub, ".."+string(filepath.Separator)) {
 			sub = "." // never step outside the lane's own checkout
 		}
-		wt := filepath.Join(os.TempDir(), "localplace-lanes", filepath.Base(l.repo)+"-"+l.Name)
+		wt := filepath.Join(os.TempDir(), "localplace-lanes", laneFolder(l.repo, l.Name))
 		if _, err := os.Stat(wt); err == nil {
 			git(l.repo, "worktree", "remove", "--force", wt) // left over from a crash
 			os.RemoveAll(wt)

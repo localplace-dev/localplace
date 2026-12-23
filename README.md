@@ -80,6 +80,11 @@ Get the file for your computer from the [Releases page](../../releases/latest):
 Opening localplace without anything after it (double-click, or just `localplace`) starts the **command center**: a menu bar / tray icon and a small page that
 
 - finds the dev servers running on this computer and shares one with a click,
+- lists **every app on your computer** (Apps): its folder, port, git branch, whether it's up, and why
+  it crashed. It finds them by itself. Tell it once how an app starts and it can start, stop and
+  restart it, show its log and keep it running, even after a restart. It also points out servers left
+  running in temporary folders and apps that anyone on your Wi-Fi can open (finding apps by
+  themselves needs `lsof`, so macOS and most Linux; on Windows, add them by hand),
 - has a **phone switch** for each app you've shown on a phone, in the menu bar and on the
   Phone page: turn it on and your paired phone reconnects, turn it off and it stops. Apps you
   leave on come back on by themselves when localplace starts again (after a restart, or at
@@ -178,7 +183,8 @@ for Claude Code: `claude mcp add localplace -- localplace mcp`. Any other agent:
 | `versions` / `version_review` | Agents review each other's versions before you do (good, or a concern with why); you see the reviews on each inbox card. Or turn on *When a version lands here, start another agent to review it first* in the app: localplace starts a fresh reviewer session for each new version, told to read and run it but not edit it |
 | `brief` / `decide` | The whole project in ~2K tokens for a fresh session; decisions recorded in `.localplace/decisions.md` in your repo |
 | `open_privvy` | Open lanes in clean privvy windows for you to look at (Pro: several at once, e.g. every lane side by side) |
-| `apps` | Running dev servers, lanes, shares and paired phones |
+| `apps` | Every app on the computer (folder, port, branch, up or crashed), so an agent doesn't start a second copy; plus lanes, shares and paired phones |
+| `app` | Start, stop, restart or read the log of an app you've set up. Values from the project's .env files are hidden. |
 
 Free: 2 lanes at once on this computer, one phone per app, one privvy window at a time. Pro: unlimited
 lanes, several privvy windows at once, more devices,

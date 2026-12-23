@@ -27,8 +27,8 @@
 
 <div class="layout">
 <nav id="side" class="side" aria-label="localplace">
-  <button type="button" class="nav on" data-view="inbox">Inbox <span id="inbox-count" class="count" hidden></span></button>
-  <button type="button" class="nav" data-view="home">Home</button>
+  <button type="button" class="nav on" data-view="home">Apps <span id="apps-count" class="count" hidden></span></button>
+  <button type="button" class="nav" data-view="inbox">Inbox <span id="inbox-count" class="count" hidden></span></button>
   <button type="button" class="nav" data-view="talk">Messages</button>
   <button type="button" class="nav" data-view="sharing">Phone</button>
   <button type="button" class="nav" data-view="circuit">Circuit</button>
@@ -103,6 +103,16 @@
       <select id="rule-project" class="look"></select>
       <button type="submit">Add rule</button>
     </form>
+  </section>
+
+  <section class="card" id="apps" data-page="home">
+    <div class="card-head"><h2>Your apps</h2><span class="muted small" id="apps-sub"></span><span class="gap"></span><button type="button" class="ghost small" id="app-add">Add an app</button></div>
+    <div id="app-list"></div>
+  </section>
+
+  <section class="card" id="leftovers" data-page="home">
+    <div class="card-head"><h2>Left running</h2><span class="muted small">started in a temporary folder and never stopped</span></div>
+    <div id="left-list"></div>
   </section>
 
   <section class="card" id="agents" data-page="home">
@@ -213,6 +223,27 @@
   </details>
   <p id="dialog-error" class="error" role="alert" hidden></p>
   <p class="dialog-foot"><button id="acct-close" class="ghost" type="button">Not now</button></p>
+</dialog>
+
+<dialog id="app-dlg" class="acct-dialog" aria-labelledby="app-dlg-title">
+  <h2 id="app-dlg-title">Add an app</h2>
+  <p class="muted small">Once localplace knows how your app starts, it can start and stop it, show its log and keep it running.</p>
+  <form id="app-form" class="app-form">
+    <label for="app-dir">Project folder</label>
+    <input id="app-dir" placeholder="/Users/you/code/shop" autocomplete="off" spellcheck="false">
+    <label for="app-cmd">Command that starts it</label>
+    <input id="app-cmd" placeholder="npm run dev" autocomplete="off" spellcheck="false">
+    <label for="app-port">Port it answers on</label>
+    <input id="app-port" inputmode="numeric" pattern="[0-9]*" placeholder="3000" autocomplete="off">
+    <p class="hint muted small">The port is also in <code>$PORT</code>, and replaces <code>{port}</code> in the command. Don't put passwords in the command: keep them in the project's .env file.</p>
+    <p id="app-error" class="error" role="alert" hidden></p>
+    <p class="dialog-foot"><button type="button" class="ghost" id="app-cancel">Cancel</button><button type="button" class="ghost" id="app-save">Save</button><button type="submit" id="app-go">Save and start</button></p>
+  </form>
+</dialog>
+
+<dialog id="log-dlg" class="draw-dlg" aria-label="Log">
+  <div class="draw-bar"><b id="log-title">Log</b><span class="muted small">live</span><button id="log-close" class="ghost" type="button">Close</button></div>
+  <pre id="log-text" class="app-log" tabindex="0"></pre>
 </dialog>
 
 <dialog id="draw-dlg" class="draw-dlg" aria-label="Project map">

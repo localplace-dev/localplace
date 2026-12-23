@@ -16,9 +16,18 @@ import (
 func (s *mcpServer) toolList() []tool {
 	return []tool{
 		{name: "apps",
-			desc:   "What's running: dev servers on this computer, lanes, apps shared with the phone, and paired devices.",
+			desc:   "Every app on this computer: its folder, port, git branch, whether it's up or crashed, plus lanes and what's on the phone. Look here before starting a dev server: it may be running already.",
 			schema: schema(nil, nil),
 			run:    s.toolApps},
+		{name: "app",
+			desc: "Start, stop or restart one of the user's apps, or read its log. Works for apps the user set up in localplace (apps marks them). The app keeps running after your session. " +
+				"Use this for the user's own copy of the app; use lane_start for a version you're changing.",
+			schema: schema([]string{"action", "app"}, map[string][2]string{
+				"action": {"string", "start, stop, restart or logs"},
+				"app":    {"string", "its name or port, as apps shows it"},
+				"lines":  {"integer", "logs: how many lines (default 60)"},
+			}),
+			run: s.toolApp},
 		{name: "share",
 			desc: "Show an app on the user's phone over their own Wi-Fi. Returns a link and a QR code: show the QR code to the user so they can scan it with the phone camera. " +
 				"Pairs one phone per app in the free version.",
@@ -326,10 +335,20 @@ func (s *mcpServer) resolve(t string) (int, string, error) {
 
 func (s *mcpServer) toolApps(json.RawMessage) (string, error) {
 	var b strings.Builder
-	ports := detectPorts(commonPorts)
-	fmt.Fprintf(&b, "localplace %s (%s)\n\nDev servers running on this computer: ", version, edition)
+	fmt.Fprintf(&b, "localplace %s (%s)\n\n%s\n", version, edition, appsText(listApps()))
+	known := map[int]bool{}
+	for _, a := range listApps() {
+		known[a.Port] = true
+	}
+	ports := []int{}
+	for _, p := range detectPorts(commonPorts) {
+		if !known[p] {
+			ports = append(ports, p)
+		}
+	}
+	b.WriteString("Also answering on the usual ports: ")
 	if len(ports) == 0 {
-		b.WriteString("none found on the usual ports\n")
+		b.WriteString("nothing\n")
 	} else {
 		for i, p := range ports {
 			if i > 0 {

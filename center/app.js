@@ -93,6 +93,7 @@ function ago(ms) {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
   if (s < 60) return `${s}s ago`;
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s >= 172800) return `${Math.floor(s / 86400)} days ago`;
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m ago`;
 }
 function agoSpan(ms) {
@@ -253,6 +254,7 @@ function render(st) {
   shares.replaceChildren(...(st.shares || []).map((s) => renderShare(s, st.hasPrivvy)));
 
   renderSleep(st);
+  renderApps(st);
   const off = (st.phone || []).filter((a) => !a.on);
   $("#phone-off").hidden = off.length === 0;
   $("#phone-off-list").replaceChildren(...off.map((a) => {
@@ -397,10 +399,152 @@ $("#quit").addEventListener("click", async () => {
 
 // The left column: Home, Agent talk, and every branch an agent runs. A
 // branch opens its sidebar (Talk and Lane), the same page privvy shows.
-let view = "inbox";     // inbox | home | talk | sharing | circuit | settings | lane
+let view = "home";      // home (Apps) | inbox | talk | sharing | circuit | settings | lane
 let viewLane = null;    // {key, name, branch, port, panel} while a branch is open
 
 function laneKey(a, l) { return a.dir + "|" + l.name; }
+
+// Every app on this computer: found by what's listening, remembered after.
+const appWord = { up: "up", starting: "starting…", silent: "running, but not answering", crashed: "crashed", blocked: "port taken", off: "off" };
+let armed = ""; // the app whose Stop was clicked once
+let appEditing = "";
+
+function button(text, cls, fn, title) {
+  const b = el("button", { type: "button", className: cls, textContent: text });
+  if (title) b.title = title;
+  b.onclick = fn;
+  return b;
+}
+function appAct(id, what, extra, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = { start: "Starting…", stop: "Stopping…", restart: "Restarting…" }[what] || btn.textContent; }
+  last = "";
+  return act("/api/app", { id, act: what, ...extra }).then(() => { if (btn) { last = ""; if (lastState) render(lastState); } });
+}
+function renderApp(a, st) {
+  const live = ["up", "starting", "silent"].includes(a.status);
+  const row = el("article", { className: "app-row " + a.status });
+  const facts = [`localhost:${a.port}`];
+  if (a.branch) facts.push(a.branch + (a.changed ? ` · ${a.changed} uncommitted` : ""));
+  const name = el("div", { className: "app-name" }, el("span", { className: "dot " + (a.status === "up" ? "" : live ? "wait" : a.status === "off" ? "idle" : "down") }),
+    el("b", { textContent: a.name }), el("span", { className: "app-state " + a.status, textContent: appWord[a.status] || a.status }));
+  const meta = el("div", { className: "muted small app-meta", textContent: facts.join(" · ") });
+  if (live && a.since) meta.append(" · ", el("span", { textContent: "started " }), agoSpan(a.since));
+  const dir = el("div", { className: "muted small app-dir", textContent: a.dir, title: a.dir });
+  const left = el("div", { className: "app-main" }, name, meta, dir);
+
+  const tags = el("div", { className: "app-tags" });
+  if (a.open && live) {
+    const t = el("span", { className: "pill warn", textContent: "open to your Wi-Fi" });
+    t.title = "This app listens on every network address, so other devices on this network can open it directly, without pairing (unless a firewall stops them). Start it on 127.0.0.1 to close that; your paired phone still works through localplace.";
+    tags.append(t);
+  }
+  if (a.service) tags.append(el("span", { className: "pill", textContent: "service" }));
+  if (live && !a.ours && !a.service && !a.leftover) tags.append(el("span", { className: "pill", textContent: "started outside localplace" }));
+  if (tags.childElementCount) left.append(tags);
+  if (a.status === "blocked") left.append(el("p", { className: "small app-why", textContent: `Port ${a.port} is being used by ${a.blocker}.` }));
+  if (a.status === "crashed") {
+    left.append(el("p", { className: "small app-why", textContent: (a.gaveUp ? "It kept crashing, so localplace stopped restarting it. " : "") + (a.exit ? `It stopped: ${a.exit}.` : "It isn't running anymore.") }));
+    if ((a.lastLines || []).length) left.append(el("pre", { className: "app-last", textContent: a.lastLines.join("\n") }));
+  }
+
+  const acts = el("div", { className: "app-acts" });
+  if (a.status === "up" && !a.service) {
+    if (st.hasPrivvy) acts.append(button("Open", "small", () => act("/api/app-open", { id: a.id }), "Open in a clean privvy window"));
+    else acts.append(el("a", { className: "button small", textContent: "Open", href: `http://localhost:${a.port}/`, target: "_blank", rel: "noopener noreferrer" }));
+  }
+  if (!live && a.status !== "blocked" && !a.leftover) acts.append(a.confirmed
+    ? button("Start", "small", (e) => appAct(a.id, "start", {}, e.target))
+    : button("Set up and start", "small", () => openAppForm(a)));
+  if (live && a.ours) acts.append(button("Restart", "ghost small", (e) => appAct(a.id, "restart", {}, e.target)));
+  if (live || a.status === "crashed" && a.keep && !a.gaveUp) {
+    const sure = a.ours || armed === a.id;
+    acts.append(button(armed === a.id ? "Yes, stop it" : "Stop", "ghost small", (e) => {
+      if (sure) { armed = ""; appAct(a.id, "stop", {}, e.target); return; }
+      armed = a.id; last = ""; render(lastState);
+      setTimeout(() => { if (armed === a.id) { armed = ""; last = ""; render(lastState); } }, 5000);
+    }, a.ours ? "" : "localplace didn't start this one"));
+  }
+  if (a.hasLog) acts.append(button("Log", "ghost small", () => openLog(a)));
+  if (!a.service && !a.leftover && a.status !== "blocked") {
+    const on = (st.phone || []).some((p) => p.port === a.port && p.on);
+    acts.append(button(on ? "On your phone ✓" : "Show on phone", "ghost small", () => on ? setView("sharing") : act("/api/share", { port: a.port }).then(() => setView("sharing"))));
+  }
+  row.append(left, acts);
+  if (a.confirmed) {
+    const box = el("input", { type: "checkbox", checked: a.keep });
+    box.onchange = () => appAct(a.id, "keep", { on: box.checked });
+    const foot = el("div", { className: "app-foot small" }, el("label", { className: "auto-row" }, box, " Keep it running"),
+      button("Change how it starts", "linkish", () => openAppForm(a)));
+    if (!live) foot.append(button("Remove from list", "linkish", () => appAct(a.id, "forget")));
+    row.append(foot);
+  } else if (a.status === "off") {
+    row.append(el("div", { className: "app-foot small" }, button("Remove from list", "linkish", () => appAct(a.id, "forget"))));
+  }
+  return row;
+}
+function renderApps(st) {
+  const all = st.apps || [], mine = all.filter((a) => !a.leftover), left = all.filter((a) => a.leftover);
+  const up = mine.filter((a) => a.status === "up").length, bad = mine.filter((a) => ["crashed", "blocked", "silent"].includes(a.status)).length;
+  $("#apps-sub").textContent = mine.length ? [`${up} up`, bad && `${bad} need${bad === 1 ? "s" : ""} a look`].filter(Boolean).join(" · ") : "";
+  $("#apps-count").hidden = !bad;
+  $("#apps-count").textContent = bad || "";
+  $("#app-list").replaceChildren(...(mine.length ? mine.map((a) => renderApp(a, st))
+    : [el("p", { className: "muted", textContent: "No apps yet. Start a dev server the way you always do and it shows up here, or add one." })]));
+  $("#leftovers").hidden = !left.length;
+  $("#left-list").replaceChildren(...left.map((a) => renderApp(a, st)));
+}
+function appError(msg) { $("#app-error").textContent = msg || ""; $("#app-error").hidden = !msg; }
+function openAppForm(a) {
+  appEditing = a ? a.id : "";
+  $("#app-dlg-title").textContent = a ? `How ${a.name} starts` : "Add an app";
+  $("#app-dir").value = a ? a.dir : "";
+  $("#app-cmd").value = a ? a.command : "";
+  $("#app-port").value = a ? a.port : "";
+  $("#app-go").hidden = !!a && ["up", "starting", "silent"].includes(a.status);
+  appError("");
+  $("#app-dlg").showModal();
+  if (a && !a.command) guessApp();
+}
+async function guessApp() {
+  const dir = $("#app-dir").value.trim();
+  if (!dir.startsWith("/") && !/^[A-Za-z]:/.test(dir)) return;
+  const g = await api("/api/app-guess", { dir }).catch(() => ({}));
+  if (g.command && !$("#app-cmd").value) $("#app-cmd").value = g.command;
+  if (g.port && !$("#app-port").value) $("#app-port").value = g.port;
+}
+async function saveAppForm(on) {
+  try {
+    const st = await api("/api/app", { act: "save", id: appEditing, dir: $("#app-dir").value, command: $("#app-cmd").value, port: Number($("#app-port").value) || 0, on });
+    $("#app-dlg").close();
+    last = "";
+    render(st);
+  } catch (e) { appError(e.message); }
+}
+$("#app-add").onclick = () => openAppForm(null);
+$("#app-dir").onchange = guessApp;
+$("#app-cancel").onclick = () => $("#app-dlg").close();
+$("#app-save").onclick = () => saveAppForm(false);
+$("#app-form").onsubmit = (e) => { e.preventDefault(); saveAppForm(!$("#app-go").hidden); };
+
+let logID = "";
+async function refreshLog() {
+  if (!logID || !$("#log-dlg").open) return;
+  const pre = $("#log-text"), id = logID;
+  const r = await api("/api/app-log?id=" + encodeURIComponent(id)).catch((e) => ({ log: e.message }));
+  if (id !== logID || pre.textContent === r.log) return;
+  const stick = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  pre.textContent = r.log || "Nothing in the log yet.";
+  if (stick) pre.scrollTop = pre.scrollHeight;
+}
+function openLog(a) {
+  logID = a.id;
+  $("#log-title").textContent = `${a.name} · localhost:${a.port}`;
+  $("#log-text").textContent = "";
+  $("#log-dlg").showModal();
+  refreshLog();
+}
+$("#log-close").onclick = () => $("#log-dlg").close();
+setInterval(refreshLog, 1500);
 
 // Phones can't reach a sleeping computer: say so before (the lid) and after.
 function renderSleep(st) {
@@ -473,7 +617,7 @@ function setView(v) {
   window.scrollTo(0, 0);
 }
 
-document.body.dataset.view = "inbox";
+document.body.dataset.view = "home";
 document.querySelectorAll("#side .nav[data-view]").forEach((b) => (b.onclick = () => { setView(b.dataset.view); last = ""; refresh(); }));
 $("#lv-privvy").addEventListener("click", () => {
   if (viewLane) act("/api/lane-privvy", { port: viewLane.port });

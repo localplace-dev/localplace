@@ -40,7 +40,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 #slept { margin: 0; flex-wrap: nowrap; }
 #slept + .hint:not([hidden]) { margin-top: 8px; }
 
-.share-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.share-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .share-head b { font-family: ui-monospace, Menlo, Consolas, monospace; margin: 0 8px 0 6px; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
 .dot.down { background: var(--bad); }
@@ -236,7 +236,7 @@ h2 { font-size: 20px; font-weight: 750; letter-spacing: -0.02em; margin-bottom: 
 .side .dot.ok { background: #3ddc84; } .side .dot.bad { background: #ff6b6b; }
 main > [data-page] { display: none; }
 body[data-view="inbox"] main > [data-page="inbox"]:not([hidden]),
-body[data-view="home"] main > [data-page="home"], body[data-view="talk"] main > [data-page="talk"],
+body[data-view="home"] main > [data-page="home"]:not([hidden]), body[data-view="talk"] main > [data-page="talk"],
 body[data-view="sharing"] main > [data-page="sharing"], body[data-view="circuit"] main > [data-page="circuit"],
 body[data-view="settings"] main > [data-page="settings"] { display: block; }
 .layout > main { padding-top: 24px; }
@@ -246,13 +246,45 @@ body[data-view="settings"] main > [data-page="settings"] { display: block; }
 .lane-head h2 { margin: 0; }
 #lv-frame { flex: 1; width: 100%; border: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.03); }
 @media (max-width: 760px) {
-  .layout { grid-template-columns: 1fr; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
   .side { position: static; flex-direction: row; flex-wrap: wrap; max-height: none; padding-top: 12px; }
   .nav-h, .nav-empty { display: none; }
 }
 .side { grid-column: 1; grid-row: 1; }
 .lane-view, .layout > main { grid-column: 2; grid-row: 1; }
 @media (max-width: 760px) { .side, .lane-view, .layout > main { grid-column: 1; grid-row: auto; } }
+
+/* Your apps */
+.card-head .gap { flex: 1; }
+.app-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.app-row:first-child { border-top: 0; padding-top: 4px; }
+.app-main { min-width: 0; }
+.app-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.app-name b { font-size: 15.5px; overflow-wrap: anywhere; }
+.app-state { font-size: 12.5px; color: var(--muted); }
+.app-state.crashed, .app-state.blocked, .app-state.silent { color: var(--bad); }
+.app-row .dot.idle { background: var(--muted); opacity: .45; }
+.app-row .dot.wait { background: #f5b942; }
+.app-meta { margin-top: 4px; }
+.app-dir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+.app-tags .pill { margin: 0; }
+.pill.warn { color: #f5b942; border-color: color-mix(in srgb, #f5b942 45%, transparent); }
+.app-why { margin: 8px 0 0; color: var(--bad); }
+.app-last { margin: 8px 0 0; padding: 10px 12px; border-radius: 8px; background: rgba(0, 0, 0, .28); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; max-width: 330px; }
+.app-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.app-foot .auto-row { margin: 0; display: inline-flex; align-items: center; gap: 7px; }
+.app-foot .auto-row input { width: auto; height: auto; margin: 0; }
+button.linkish { background: none; border: 0; box-shadow: none; padding: 0; height: auto; font-size: 12.5px; font-weight: 500; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.app-form { display: grid; gap: 6px; }
+.app-form label { font-size: 13px; font-weight: 600; margin-top: 8px; }
+.app-form input { width: 100%; }
+.app-form .dialog-foot { display: flex; gap: 8px; justify-content: flex-end; }
+.app-log { margin: 0; padding: 14px 16px; height: 62vh; overflow: auto; font: 12.5px/1.55 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .app-row { grid-template-columns: minmax(0, 1fr); } .app-acts { justify-content: flex-start; max-width: none; } }
+html[data-theme="classic"] .pill.warn { color: #8a5a00; border-color: #c99a3a; }
+html[data-theme="classic"] .app-last { background: #f4f4f4; }
 
 /* =====================================================================
    Classic and Classic dark: the plain desktop look (as on localplace.dev).
@@ -402,3 +434,4 @@ html[data-theme^="classic"] .try-qr img { border-radius: 0; }
 .draw-dlg { background: #14161d; color: #eef0f5; }
 html[data-theme^="classic"] .draw-dlg { background: var(--k-panel); color: var(--fg); border-radius: 0; }
 .draw-dlg::backdrop { background: rgba(0, 0, 0, 0.6); }
+html[data-theme^="classic"] button.linkish { background: none; border: 0; padding: 0; height: auto; color: var(--k-link); }

@@ -201,6 +201,7 @@ type stateInfo struct {
 	Shares       []shareInfo `json:"shares"`
 	Phone        []phoneApp  `json:"phone"` // apps with a phone switch, on or off
 	Power        powerInfo   `json:"power"` // sleep, which cuts phones off
+	Apps         []*appInfo  `json:"apps"`  // every app on this computer
 	Detected     []int       `json:"detected"`
 	StartAtLogin bool        `json:"startAtLogin"`
 	LoginSupport bool        `json:"loginSupported"`
@@ -235,19 +236,21 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var body struct {
-		Port   int    `json:"port"`
-		ID     string `json:"id"`
-		On     bool   `json:"on"`
-		Key    string `json:"key"`
-		Email  string `json:"email"`
-		Code   string `json:"code"`
-		Name   string `json:"name"`
-		Room   string `json:"room"`
-		Text   string `json:"text"`
-		Lane   string `json:"lane"`
-		Act    string `json:"act"`
-		Root   string `json:"root"`
-		Review *bool  `json:"review"`
+		Port    int    `json:"port"`
+		ID      string `json:"id"`
+		On      bool   `json:"on"`
+		Key     string `json:"key"`
+		Email   string `json:"email"`
+		Code    string `json:"code"`
+		Name    string `json:"name"`
+		Room    string `json:"room"`
+		Text    string `json:"text"`
+		Lane    string `json:"lane"`
+		Act     string `json:"act"`
+		Root    string `json:"root"`
+		Review  *bool  `json:"review"`
+		Dir     string `json:"dir"`
+		Command string `json:"command"`
 	}
 	if r.Method == http.MethodPost {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 40<<10)).Decode(&body); err != nil {
@@ -506,6 +509,59 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/app":
+		id := body.ID
+		var err error
+		switch body.Act {
+		case "start":
+			err = runApp(id, false)
+		case "stop":
+			err = stopApp(id)
+		case "restart":
+			if err = stopApp(id); err == nil {
+				err = runApp(id, false)
+			}
+		case "save":
+			if id, err = saveApp(id, body.Dir, body.Command, body.Port); err == nil && body.On {
+				err = runApp(id, false)
+			}
+		case "keep":
+			err = keepApp(id, body.On)
+		case "forget":
+			err = forgetApp(id)
+		default:
+			err = errors.New("unknown action")
+		}
+		if err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/app-open":
+		a := findApp(body.ID)
+		if a == nil || a.Status != "up" {
+			apiError(w, "That app isn't running right now.")
+			return
+		}
+		if err := openInPrivvy(fmt.Sprintf("http://localhost:%d/", a.Port)); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/app-guess":
+		dir := strings.TrimSpace(body.Dir)
+		if !filepath.IsAbs(dir) {
+			writeJSON(w, appGuess{})
+			return
+		}
+		writeJSON(w, suggestCommand(dir, 0))
+	case r.Method == http.MethodGet && r.URL.Path == "/api/app-log":
+		id := r.URL.Query().Get("id")
+		if recs, err := readApps(); err != nil || recs[id] == nil { // only apps on the list, never a path
+			apiError(w, "No log for that app.")
+			return
+		}
+		writeJSON(w, map[string]string{"log": appLogText(id, 400)})
 	case r.Method == http.MethodPost && r.URL.Path == "/api/sleep-seen":
 		if err := dismissSleep(); err != nil {
 			apiError(w, err.Error())
@@ -703,6 +759,7 @@ func (c *center) state() stateInfo {
 	}
 	out.Phone = c.phoneApps()
 	out.Power = powerNow(time.Now())
+	out.Apps = listApps()
 	known := map[int]bool{}
 	for _, a := range out.Phone {
 		known[a.Port] = true
@@ -849,6 +906,7 @@ func runCommandCenter(args ...string) {
 	defer os.Remove(centerInfoPath())
 	c.restorePhones() // apps you left on for your phone
 	go watchSleep(c.quit)
+	go watchApps(c.quit)
 
 	if !background {
 		c.openAt(hash)
