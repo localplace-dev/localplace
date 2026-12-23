@@ -96,10 +96,17 @@ func (s *mcpServer) toolApp(raw json.RawMessage) (string, error) {
 		if in.Lines <= 0 || in.Lines > 400 {
 			in.Lines = 60
 		}
-		if !a.HasLog {
-			return fmt.Sprintf("No log for %s: localplace has one only for apps it started.", a.Name), nil
+		out := fmt.Sprintf("No log for %s: localplace has one only for apps it started.", a.Name)
+		if a.HasLog {
+			out = appLogText(a.ID, in.Lines)
 		}
-		return hide.Replace(appLogText(a.ID, in.Lines)), nil
+		if es := pageErrs(a.ID); len(es) > 0 {
+			out += "\n\nErrors in its page, last time the user had it open in privvy:\n"
+			for _, e := range es {
+				out += "  " + e.Kind + ": " + e.line() + "\n"
+			}
+		}
+		return hide.Replace(out), nil
 	case "stop":
 		if err := stopApp(a.ID); err != nil {
 			return "", err

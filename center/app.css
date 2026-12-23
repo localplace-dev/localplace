@@ -269,6 +269,8 @@ body[data-view="settings"] main > [data-page="settings"] { display: block; }
 .app-dir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
 .app-tags .pill { margin: 0; }
+#folder-note { border: 1px solid #f5b942; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+html[data-theme="classic"] #folder-note { border-color: #c99a3a; border-radius: 0; }
 .pill.warn { color: #f5b942; border-color: color-mix(in srgb, #f5b942 45%, transparent); }
 .app-why { margin: 8px 0 0; color: var(--bad); }
 .app-last { margin: 8px 0 0; padding: 10px 12px; border-radius: 8px; background: rgba(0, 0, 0, .28); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

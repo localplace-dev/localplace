@@ -63,6 +63,7 @@ html[data-theme^=classic] a{color:var(--k-link)}
 html[data-theme^=classic] header{background:var(--k-panel);border-bottom:1px solid var(--k-hair);-webkit-backdrop-filter:none;backdrop-filter:none}
 html[data-theme^=classic] :is(section,details,.card,table){background:var(--k-panel);border:1px solid var(--k-border);border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 html[data-theme^=classic] h2{color:var(--k-fg)}
+html[data-theme^=classic] pre{color:var(--k-fg)}
 html[data-theme^=classic] textarea,html[data-theme^=classic] input{border-radius:0;background:var(--k-panel);border:1px solid var(--k-border);color:var(--k-fg)}
 html[data-theme^=classic] button{border-radius:0;height:28px;background:var(--k-btn);border:1px solid var(--k-border);color:var(--k-fg)}
 html[data-theme^=classic] button:hover{background:var(--k-hover);border-color:var(--k-focus)}

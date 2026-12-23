@@ -79,6 +79,8 @@ type appInfo struct {
 	Blocker   string   `json:"blocker"` // what holds its port
 	HasLog    bool     `json:"hasLog"`
 	LastLines []string `json:"lastLines"` // when it crashed
+	PageErrs  int      `json:"pageErrs"`  // things wrong in its page, last time it was open in privvy
+	Fix       string   `json:"fix"`       // a fix asked for: open or taken
 
 	root  string
 	chain []proc
@@ -193,6 +195,9 @@ var (
 // projectOf is the project a folder belongs to: the nearest folder up that
 // looks like one. "" when it's just somewhere on the computer.
 func projectOf(dir string) string {
+	if !folderReady(dir) {
+		return dir // can't look yet: the folder it runs in is close enough
+	}
 	home, _ := os.UserHomeDir()
 	d := filepath.Clean(dir)
 	for d != home && filepath.Dir(d) != d {
@@ -213,6 +218,9 @@ func projectOf(dir string) string {
 }
 
 func inTemp(dir string) bool {
+	if !folderReady(dir) {
+		return false // it's in Desktop, Documents or Downloads
+	}
 	real := func(p string) string {
 		if r, err := filepath.EvalSymlinks(p); err == nil {
 			return r
@@ -417,6 +425,12 @@ func buildApps(now time.Time) []*appInfo {
 		go func(a *appInfo) {
 			defer wg.Done()
 			a.Branch, a.Changed = gitBrief(a.root)
+			if a.Status == "up" {
+				a.PageErrs = len(pageErrs(a.ID))
+			}
+			if k := openAskFor(a); k != nil {
+				a.Fix = k.Status
+			}
 		}(a)
 	}
 	wg.Wait()
@@ -475,6 +489,9 @@ func gitBrief(root string) (string, int) {
 	if v, ok := gitCache.Load(root); ok && time.Since(v.(gitInfo).at) < appGitFor {
 		return v.(gitInfo).branch, v.(gitInfo).changed
 	}
+	if !folderReady(root) {
+		return "", 0
+	}
 	g := gitInfo{at: time.Now()}
 	if out, err := runQuiet(root, 4*time.Second, "git", "--no-optional-locks", "status", "--porcelain", "--branch"); err == nil {
 		lines := strings.Split(out, "\n")
@@ -500,7 +517,11 @@ func rememberApps() {
 		return
 	}
 	stale := false
-	for _, a := range listApps() {
+	apps := listApps()
+	if waiting, _ := folderNews(); len(waiting) > 0 {
+		return // half known: remember them once their folders can be read
+	}
+	for _, a := range apps {
 		if a.Leftover || a.Service || a.Status != "up" || now.UnixMilli()-a.Since < appSettled.Milliseconds() {
 			continue
 		}
@@ -619,6 +640,7 @@ func forgetApp(id string) error {
 		}
 		delete(m, id)
 		os.Remove(appLogPath(id))
+		os.Remove(pageErrPath(id))
 		return nil
 	})
 }

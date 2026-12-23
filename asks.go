@@ -266,6 +266,9 @@ func inboxAsks(live []agentInfo, dirs []string) ([]*askItem, []askProject) {
 		if seen[root] {
 			return
 		}
+		if !folderReady(root) {
+			return
+		}
 		if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
 			return
 		}
@@ -299,6 +302,9 @@ func rootOf(dir string) string {
 	}
 	if r, ok := rootCache.Load(dir); ok {
 		return r.(string)
+	}
+	if !folderReady(dir) {
+		return dir
 	}
 	r := repoRoot(dir)
 	rootCache.Store(dir, r)

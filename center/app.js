@@ -438,6 +438,7 @@ function renderApp(a, st) {
     t.title = "This app listens on every network address, so other devices on this network can open it directly, without pairing (unless a firewall stops them). Start it on 127.0.0.1 to close that; your paired phone still works through localplace.";
     tags.append(t);
   }
+  if (a.pageErrs) tags.append(el("span", { className: "pill bad", textContent: `${a.pageErrs} page error${a.pageErrs === 1 ? "" : "s"}` }));
   if (a.service) tags.append(el("span", { className: "pill", textContent: "service" }));
   if (live && !a.ours && !a.service && !a.leftover) tags.append(el("span", { className: "pill", textContent: "started outside localplace" }));
   if (tags.childElementCount) left.append(tags);
@@ -449,7 +450,7 @@ function renderApp(a, st) {
 
   const acts = el("div", { className: "app-acts" });
   if (a.status === "up" && !a.service) {
-    if (st.hasPrivvy) acts.append(button("Open", "small", () => act("/api/app-open", { id: a.id }), "Open in a clean privvy window"));
+    if (st.hasPrivvy) acts.append(button("Open", "small", () => act("/api/app-open", { id: a.id }), "Open in privvy, with its log and page errors beside it"));
     else acts.append(el("a", { className: "button small", textContent: "Open", href: `http://localhost:${a.port}/`, target: "_blank", rel: "noopener noreferrer" }));
   }
   if (!live && a.status !== "blocked" && !a.leftover) acts.append(a.confirmed
@@ -464,6 +465,9 @@ function renderApp(a, st) {
       setTimeout(() => { if (armed === a.id) { armed = ""; last = ""; render(lastState); } }, 5000);
     }, a.ours ? "" : "localplace didn't start this one"));
   }
+  if (["crashed", "silent"].includes(a.status) || a.pageErrs) acts.append(a.fix
+    ? el("span", { className: "pill", textContent: a.fix === "taken" ? "an agent is fixing it" : "asked an agent to fix it" })
+    : button("Ask an agent to fix it", "ghost small", () => { last = ""; act("/api/app-fix", { id: a.id }); }, "Sends what broke to your agent. The fix lands in your Inbox as a version to try."));
   if (a.hasLog) acts.append(button("Log", "ghost small", () => openLog(a)));
   if (!a.service && !a.leftover && a.status !== "blocked") {
     const on = (st.phone || []).some((p) => p.port === a.port && p.on);
@@ -488,6 +492,11 @@ function renderApps(st) {
   $("#apps-sub").textContent = mine.length ? [`${up} up`, bad && `${bad} need${bad === 1 ? "s" : ""} a look`].filter(Boolean).join(" · ") : "";
   $("#apps-count").hidden = !bad;
   $("#apps-count").textContent = bad || "";
+  const ask = st.foldersWaiting || [], no = st.foldersDenied || [], names = (l) => l.join(" and ");
+  $("#folder-note").hidden = !ask.length && !no.length;
+  $("#folder-note").textContent = ask.length
+    ? `macOS is asking whether localplace may open your ${names(ask)} folder${ask.length > 1 ? "s" : ""}. Projects there show without their branch, versions or rules until you answer the pop-up on this Mac.`
+    : no.length ? `localplace isn't allowed to open your ${names(no)} folder${no.length > 1 ? "s" : ""}, so projects there show without their branch, versions or rules. Change it in System Settings › Privacy & Security › Files & Folders › localplace.` : "";
   $("#app-list").replaceChildren(...(mine.length ? mine.map((a) => renderApp(a, st))
     : [el("p", { className: "muted", textContent: "No apps yet. Start a dev server the way you always do and it shows up here, or add one." })]));
   $("#leftovers").hidden = !left.length;

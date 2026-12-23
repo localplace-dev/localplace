@@ -84,7 +84,11 @@ Opening localplace without anything after it (double-click, or just `localplace`
   it crashed. It finds them by itself. Tell it once how an app starts and it can start, stop and
   restart it, show its log and keep it running, even after a restart. It also points out servers left
   running in temporary folders and apps that anyone on your Wi-Fi can open (finding apps by
-  themselves needs `lsof`, so macOS and most Linux; on Windows, add them by hand),
+  themselves needs `lsof`, so macOS and most Linux; on Windows, add them by hand). **Open** shows the
+  app in privvy with its live server log and its page's errors (crashes, console errors, failed
+  requests) beside it, and **Ask an agent to fix it** hands both to your agent as an ask, with the
+  values from your .env files hidden; the fix comes back to your Inbox as a version to try (the side
+  panel is macOS only; elsewhere Open shows the app alone),
 - has a **phone switch** for each app you've shown on a phone, in the menu bar and on the
   Phone page: turn it on and your paired phone reconnects, turn it off and it stops. Apps you
   leave on come back on by themselves when localplace starts again (after a restart, or at
@@ -184,7 +188,7 @@ for Claude Code: `claude mcp add localplace -- localplace mcp`. Any other agent:
 | `brief` / `decide` | The whole project in ~2K tokens for a fresh session; decisions recorded in `.localplace/decisions.md` in your repo |
 | `open_privvy` | Open lanes in clean privvy windows for you to look at (Pro: several at once, e.g. every lane side by side) |
 | `apps` | Every app on the computer (folder, port, branch, up or crashed), so an agent doesn't start a second copy; plus lanes, shares and paired phones |
-| `app` | Start, stop, restart or read the log of an app you've set up. Values from the project's .env files are hidden. |
+| `app` | Start, stop, restart or read the log of an app you've set up, with the errors its page had when you last opened it in privvy. Values from the project's .env files are hidden. |
 
 Free: 2 lanes at once on this computer, one phone per app, one privvy window at a time. Pro: unlimited
 lanes, several privvy windows at once, more devices,

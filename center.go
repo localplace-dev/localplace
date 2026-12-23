@@ -199,9 +199,11 @@ type stateInfo struct {
 	Theme        string      `json:"theme"` // "space" or "classic" (also privvy's)
 	AccountURL   string      `json:"accountURL"`
 	Shares       []shareInfo `json:"shares"`
-	Phone        []phoneApp  `json:"phone"` // apps with a phone switch, on or off
-	Power        powerInfo   `json:"power"` // sleep, which cuts phones off
-	Apps         []*appInfo  `json:"apps"`  // every app on this computer
+	Phone        []phoneApp  `json:"phone"`          // apps with a phone switch, on or off
+	Power        powerInfo   `json:"power"`          // sleep, which cuts phones off
+	Apps         []*appInfo  `json:"apps"`           // every app on this computer
+	Waiting      []string    `json:"foldersWaiting"` // macOS is asking whether localplace may read these
+	Denied       []string    `json:"foldersDenied"`  // and was told no
 	Detected     []int       `json:"detected"`
 	StartAtLogin bool        `json:"startAtLogin"`
 	LoginSupport bool        `json:"loginSupported"`
@@ -543,7 +545,13 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 			apiError(w, "That app isn't running right now.")
 			return
 		}
-		if err := openInPrivvy(fmt.Sprintf("http://localhost:%d/", a.Port)); err != nil {
+		if err := openOnDesk(a); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/app-fix":
+		if err := askToFix(body.ID, body.Text); err != nil {
 			apiError(w, err.Error())
 			return
 		}
@@ -708,6 +716,13 @@ func (c *center) state() stateInfo {
 	for _, v := range savedVersions() {
 		dirs = append(dirs, v.Root)
 	}
+	ready := []string{}
+	for _, d := range dirs {
+		if d == "" || folderReady(d) {
+			ready = append(ready, d)
+		}
+	}
+	dirs = ready
 	out.Decisions = inboxDecisions(dirs)
 	out.Saved = inboxSaved(out.Agents)
 	out.Asks, out.Projects = inboxAsks(out.Agents, dirs)
@@ -760,6 +775,7 @@ func (c *center) state() stateInfo {
 	out.Phone = c.phoneApps()
 	out.Power = powerNow(time.Now())
 	out.Apps = listApps()
+	out.Waiting, out.Denied = folderNews()
 	known := map[int]bool{}
 	for _, a := range out.Phone {
 		known[a.Port] = true
@@ -894,6 +910,7 @@ func runCommandCenter(args ...string) {
 	if !background && alreadyRunningAt(hash) {
 		return
 	}
+	gateFolders.Store(true)
 	c := newCenter()
 	srv, err := c.serve()
 	if err != nil {
