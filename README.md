@@ -57,7 +57,7 @@ The free version is open source (MIT) and does one thing well: **this computer +
 - **Shield**: link and device keys re-randomize on a timer, guessers get blocked, lockdown mode.
 - **Trusted HTTPS on phones**: camera, microphone, installable web apps and other secure-only features.
 
-Pro checks its license on your computer. A subscription key renews itself shortly before it runs out by sending only the key to the license server: no usage data, no device or network details. The free version never connects anywhere.
+Pro checks its license on your computer. A subscription key renews itself shortly before it runs out by sending only the key to the license server: no usage data, no device or network details. The free version doesn't connect anywhere by itself; the one thing that does is a project home, if you turn it on: it asks your own git host whether it's in step.
 
 ## Download
 
@@ -100,6 +100,15 @@ Opening localplace without anything after it (double-click, or just `localplace`
   versions waiting for you and how your apps are doing, pick a version or send it back with a reason
   from a list, start or restart an app, or ask an agent to fix it. It works on the same network, only
   for the phone that scanned it. The phone can't type anything to an agent, merge, stop or delete,
+- keeps **project homes** (Apps page, or `localplace home on` in a project; off until you turn one on):
+  the main copy of a project's git history on this computer. Every branch is copied there within
+  seconds of a commit, other checkouts clone from it and push to it without the internet, and a commit
+  that a branch loses (amended, reset, deleted) is kept for 30 days: `localplace home kept`. It says
+  whether GitHub is in step and sends your main branch when you press Send, or by itself if you tick
+  that: a normal push, never forced, no other branches, no tags, and not when a new file looks like it
+  holds keys. It holds commits, not uncommitted work, and it's on the same disk as your project, so
+  GitHub or a backup is still what survives losing the computer. Large files stored with Git LFS
+  aren't copied,
 - shows the QR code and links,
 - shows the **AI agents** using localplace: each lane (version) they're trying, what passed and
   failed, and its test record, with **Open in privvy**,
@@ -195,6 +204,7 @@ for Claude Code: `claude mcp add localplace -- localplace mcp`. Any other agent:
 | `brief` / `decide` | The whole project in ~2K tokens for a fresh session; decisions recorded in `.localplace/decisions.md` in your repo |
 | `open_privvy` | Open lanes in clean privvy windows for you to look at (Pro: several at once, e.g. every lane side by side) |
 | `apps` | Every app on the computer (folder, port, branch, up or crashed), so an agent doesn't start a second copy; plus lanes, shares and paired phones |
+| `home` | Whether this project has a home on this computer, whether GitHub is in step, and the address for another checkout without downloading |
 | `app` | Start, stop, restart or read the log of an app you've set up, with the errors its page had when you last opened it in privvy. Values from the project's .env files are hidden. |
 
 Free: 2 lanes at once on this computer, one phone per app, one privvy window at a time. Pro: unlimited

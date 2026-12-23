@@ -202,6 +202,7 @@ type stateInfo struct {
 	Shares       []shareInfo `json:"shares"`
 	Phone        []phoneApp  `json:"phone"`          // apps with a phone switch, on or off
 	Home         *shareInfo  `json:"phoneHome"`      // the phone\'s own page, when it\'s on
+	Homes        []homeInfo  `json:"homes"`          // project homes, and projects that could have one
 	Power        powerInfo   `json:"power"`          // sleep, which cuts phones off
 	Apps         []*appInfo  `json:"apps"`           // every app on this computer
 	Waiting      []string    `json:"foldersWaiting"` // macOS is asking whether localplace may read these
@@ -277,6 +278,12 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/phone-home":
 		if err := c.switchPhoneHome(body.On); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/home":
+		if err := c.homeAct(body.ID, body.Act, body.On); err != nil {
 			apiError(w, err.Error())
 			return
 		}
@@ -798,6 +805,16 @@ func (c *center) state() stateInfo {
 	out.Home = c.phoneHomeShare()
 	out.Power = powerNow(time.Now())
 	out.Apps = listApps()
+	roots := []string{}
+	for _, p := range out.Projects {
+		roots = append(roots, p.Root)
+	}
+	for _, a := range out.Apps {
+		if !a.Leftover && !a.Service {
+			roots = append(roots, a.root)
+		}
+	}
+	out.Homes = homesInfo(roots)
 	out.Waiting, out.Denied = folderNews()
 	known := map[int]bool{}
 	for _, a := range out.Phone {
@@ -947,6 +964,7 @@ func runCommandCenter(args ...string) {
 	c.restorePhones() // apps you left on for your phone
 	go watchSleep(c.quit)
 	go watchApps(c.quit)
+	go watchHomes(c.quit)
 
 	if !background {
 		c.openAt(hash)

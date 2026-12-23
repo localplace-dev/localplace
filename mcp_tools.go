@@ -28,6 +28,10 @@ func (s *mcpServer) toolList() []tool {
 				"lines":  {"integer", "logs: how many lines (default 60)"},
 			}),
 			run: s.toolApp},
+		{name: "home",
+			desc:   "Where this project's home on this computer stands (the main copy of its git history, if the user made one): whether GitHub is in step, and the address for another checkout without downloading from GitHub.",
+			schema: schema(nil, nil),
+			run:    s.toolHome},
 		{name: "share",
 			desc: "Show an app on the user's phone over their own Wi-Fi. Returns a link and a QR code: show the QR code to the user so they can scan it with the phone camera. " +
 				"Pairs one phone per app in the free version.",

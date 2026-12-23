@@ -47,10 +47,10 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
-function copyButton(text) {
-  const b = el("button", { type: "button", className: "ghost small", textContent: "Copy" });
+function copyButton(text, label = "Copy") {
+  const b = el("button", { type: "button", className: "ghost small", textContent: label });
   b.onclick = async () => {
-    try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1200); } catch { /* ignore */ }
+    try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; setTimeout(() => (b.textContent = label), 1200); } catch { /* ignore */ }
   };
   return b;
 }
@@ -267,6 +267,7 @@ function render(st) {
 
   renderSleep(st);
   renderApps(st);
+  renderHomes(st);
   const off = (st.phone || []).filter((a) => !a.on);
   $("#phone-off").hidden = off.length === 0;
   $("#phone-off-list").replaceChildren(...off.map((a) => {
@@ -497,6 +498,34 @@ function renderApp(a, st) {
     row.append(el("div", { className: "app-foot small" }, button("Remove from list", "linkish", () => appAct(a.id, "forget"))));
   }
   return row;
+}
+function homeAct(h, what, extra, btn, busy) {
+  if (btn) { btn.disabled = true; btn.textContent = busy; }
+  $("#home-error").hidden = true;
+  return api("/api/home", { id: h.id, act: what, ...extra }).then((st) => { last = ""; render(st); }).catch((e) => {
+    $("#home-error").textContent = `${h.name}: ${e.message}`; $("#home-error").hidden = false;
+    last = ""; if (lastState) render(lastState);
+  });
+}
+function renderHomes(st) {
+  const all = st.homes || [];
+  $("#homes").hidden = !all.length;
+  $("#home-list").replaceChildren(...all.map((h) => {
+    const row = el("article", { className: "app-row" });
+    const left = el("div", { className: "app-main" }, el("div", { className: "app-name" }, el("span", { className: "dot " + (!h.on ? "idle" : h.ok ? "" : "wait") }), el("b", { textContent: h.name })),
+      el("div", { className: "muted small", textContent: h.on ? h.say : "no home yet" }), el("div", { className: "muted small app-dir", textContent: h.root, title: h.root }));
+    const acts = el("div", { className: "app-acts" });
+    if (!h.on) { const b = button("Make a home", "ghost small", () => homeAct(h, "on", {}, b, "Copying…")); acts.append(b); row.append(left, acts); return row; }
+    if (h.canSend) { const b = button(`Send to ${h.up}`, "ghost small", () => homeAct(h, "send", {}, b, "Sending…"), `Pushes ${h.branch}, and nothing else`); acts.append(b); }
+    acts.append(copyButton(`git clone "${h.path}"`, "Copy clone command"), button("Turn off", "ghost small", () => homeAct(h, "off")));
+    row.append(left, acts);
+    if (h.up) {
+      const box = el("input", { type: "checkbox", checked: h.auto });
+      box.onchange = () => homeAct(h, "auto", { on: box.checked });
+      row.append(el("div", { className: "app-foot small" }, el("label", { className: "auto-row" }, box, ` Send ${h.branch} to ${h.up} by itself, 2 minutes after a commit`)));
+    }
+    return row;
+  }));
 }
 function renderApps(st) {
   const all = st.apps || [], mine = all.filter((a) => !a.leftover), left = all.filter((a) => a.leftover);
