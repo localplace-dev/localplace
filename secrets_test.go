@@ -64,7 +64,7 @@ func TestSecretsAndLaneData(t *testing.T) {
 		t.Fatalf("dev.db should be copied into the lane:\n%s", text)
 	}
 	// The copy is the lane's own: the project's file is untouched by the lane.
-	wt := filepath.Join(os.TempDir(), "localplace-lanes", laneFolder(repo, "s"))
+	wt := filepath.Join(os.TempDir(), "localplace-lanes", laneFolder(repoRoot(repo), "s"))
 	os.WriteFile(filepath.Join(wt, "dev.db"), []byte("changed in lane"), 0o644)
 	if b, _ := os.ReadFile(filepath.Join(repo, "dev.db")); string(b) != "rows-from-dev-db" {
 		t.Fatal("the lane's data must be its own copy")

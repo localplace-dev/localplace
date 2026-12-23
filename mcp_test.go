@@ -203,7 +203,7 @@ func TestLanesCompareTwoVersions(t *testing.T) {
 	if text, _ := c.tool("lanes", nil); !strings.Contains(text, "old: port") || !strings.Contains(text, "ref main") {
 		t.Fatalf("lanes: %s", text)
 	}
-	wt := filepath.Join(os.TempDir(), "localplace-lanes", laneFolder(repo, "old"))
+	wt := filepath.Join(os.TempDir(), "localplace-lanes", laneFolder(repoRoot(repo), "old"))
 	if _, err := os.Stat(filepath.Join(wt, "index.html")); err != nil {
 		t.Fatalf("worktree missing: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestLaneWorkspace(t *testing.T) {
 		if isErr || !strings.Contains(text, "branch lane/"+name) {
 			t.Fatalf("lane_start %s: %s", name, text)
 		}
-		wt := filepath.Join(os.TempDir(), "localplace-lanes", laneFolder(repo, name))
+		wt := filepath.Join(os.TempDir(), "localplace-lanes", laneFolder(repoRoot(repo), name))
 		paths[name] = wt
 		// The agent edits the lane's files directly.
 		os.WriteFile(filepath.Join(wt, "index.html"), []byte("<h1>"+name+"</h1>\n"), 0o644)

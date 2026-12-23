@@ -304,7 +304,7 @@ func (b *lab) stopAll() {
 // laneFolder names a lane's checkout. Two projects can share a folder name
 // (~/work/app and ~/old/app), so the whole path counts.
 func laneFolder(repo, name string) string {
-	h := sha256.Sum256([]byte(repo))
+	h := sha256.Sum256([]byte(filepath.Clean(repo)))
 	return filepath.Base(repo) + "-" + hex.EncodeToString(h[:3]) + "-" + name
 }
 
