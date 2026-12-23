@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -60,11 +61,12 @@ func (l *homeLab) at(ref string) string {
 
 func (l *homeLab) kept() string {
 	ks, _ := refs(l.h.repo(), "refs/kept/")
-	out := ""
+	lines := []string{}
 	for n, sha := range ks {
-		out += n + "=" + sha + "\n"
+		lines = append(lines, n+"="+sha+"\n")
 	}
-	return out
+	sort.Strings(lines) // a map comes in any order
+	return strings.Join(lines, "")
 }
 
 // newHomeLab is a project with one commit, a stand-in for GitHub, and a home.
