@@ -34,7 +34,7 @@ jobs:
 
   # The macOS menu bar icon needs Cocoa (cgo), so build on a Mac.
   build-mac:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
