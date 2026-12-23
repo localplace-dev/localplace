@@ -64,6 +64,7 @@ type center struct {
 
 	mu     sync.Mutex
 	shares map[int]*share // by the shared app's port
+	home   *share         // the phone's own page, when it's on
 }
 
 const centerCookie = "localplace_center"
@@ -200,6 +201,7 @@ type stateInfo struct {
 	AccountURL   string      `json:"accountURL"`
 	Shares       []shareInfo `json:"shares"`
 	Phone        []phoneApp  `json:"phone"`          // apps with a phone switch, on or off
+	Home         *shareInfo  `json:"phoneHome"`      // the phone\'s own page, when it\'s on
 	Power        powerInfo   `json:"power"`          // sleep, which cuts phones off
 	Apps         []*appInfo  `json:"apps"`           // every app on this computer
 	Waiting      []string    `json:"foldersWaiting"` // macOS is asking whether localplace may read these
@@ -272,6 +274,15 @@ func (c *center) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/stop":
 		c.switchPhone(body.Port, false)
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/phone-home":
+		if err := c.switchPhoneHome(body.On); err != nil {
+			apiError(w, err.Error())
+			return
+		}
+		writeJSON(w, c.state())
+	case r.Method == http.MethodPost && r.URL.Path == "/api/phone-home-forget":
+		c.forgetPhoneHome(body.ID)
 		writeJSON(w, c.state())
 	case r.Method == http.MethodPost && r.URL.Path == "/api/privvy":
 		c.mu.Lock()
@@ -649,6 +660,13 @@ func (c *center) restartAll() {
 		c.stop(p)
 		c.start(p)
 	}
+	c.mu.Lock()
+	home := c.home != nil
+	c.mu.Unlock()
+	if home {
+		c.stopPhoneHome()
+		c.startPhoneHome()
+	}
 }
 
 func (c *center) forget(port int, id string) {
@@ -678,6 +696,10 @@ func (c *center) shutdown() {
 		all = append(all, s)
 	}
 	c.shares = map[int]*share{}
+	if c.home != nil {
+		all = append(all, c.home)
+		c.home = nil
+	}
 	c.mu.Unlock()
 	for _, s := range all {
 		s.Stop()
@@ -773,6 +795,7 @@ func (c *center) state() stateInfo {
 		ours[s.a.port] = true
 	}
 	out.Phone = c.phoneApps()
+	out.Home = c.phoneHomeShare()
 	out.Power = powerNow(time.Now())
 	out.Apps = listApps()
 	out.Waiting, out.Denied = folderNews()

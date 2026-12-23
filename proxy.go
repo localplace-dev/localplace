@@ -34,6 +34,8 @@ type config struct {
 	listenPort int // names the cookie; browsers share cookies across ports
 	// cotest serves /__localplace/test for a paired device (lanes only).
 	cotest func(w http.ResponseWriter, r *http.Request, d *device)
+	// serve answers paired devices itself instead of forwarding (phonehome.go).
+	serve func(w http.ResponseWriter, r *http.Request, d *device)
 }
 
 type handler struct {
@@ -63,6 +65,9 @@ func newHandler(cfg config) *handler {
 		fails:  map[string]*failCount{},
 	}
 	h.hooks.maxDevices = freeDeviceLimit
+	if cfg.serve != nil {
+		h.cookie = homeCookie
+	}
 	t := cfg.target
 	hostHeader := t.hostport()
 	if t.local() {
@@ -224,6 +229,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				h.cfg.cotest(w, r, d)
 				return
 			}
+			if h.cfg.serve != nil {
+				h.cfg.serve(w, r, d)
+				return
+			}
 			h.proxy.ServeHTTP(w, r)
 			return
 		}
@@ -283,11 +292,13 @@ func (h *handler) fail(ip net.IP) bool {
 	return f.n > maxFails
 }
 
+// stripCookie keeps localplace's own cookies from the app. Browsers send a
+// computer's cookies to all its ports, so the one for the phone's page goes too.
 func stripCookie(r *http.Request, name string) {
 	cookies := r.Cookies()
 	r.Header.Del("Cookie")
 	for _, c := range cookies {
-		if c.Name != name {
+		if c.Name != name && c.Name != homeCookie {
 			r.AddCookie(c)
 		}
 	}

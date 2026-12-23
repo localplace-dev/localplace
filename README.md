@@ -93,6 +93,10 @@ Opening localplace without anything after it (double-click, or just `localplace`
   Phone page: turn it on and your paired phone reconnects, turn it off and it stops. Apps you
   leave on come back on by themselves when localplace starts again (after a restart, or at
   login),
+- puts **your Inbox on your phone** (Phone page, off until you turn it on): scan its code to see the
+  versions waiting for you and how your apps are doing, pick a version or send it back with a reason
+  from a list, start or restart an app, or ask an agent to fix it. It works on the same network, only
+  for the phone that scanned it. The phone can't type anything to an agent, merge, stop or delete,
 - shows the QR code and links,
 - shows the **AI agents** using localplace: each lane (version) they're trying, what passed and
   failed, and its test record, with **Open in privvy**,

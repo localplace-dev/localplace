@@ -55,6 +55,13 @@ function copyButton(text) {
   return b;
 }
 
+function homeCard(s) {
+  const node = renderShare(s, false);
+  node.querySelector(".share-head").remove();
+  node.className = "";
+  node.querySelectorAll(".devices button").forEach((b, i) => { b.onclick = () => act("/api/phone-home-forget", { id: s.devices[i].id }); });
+  return node;
+}
 function renderShare(s, hasPrivvy) {
   const node = $("#share-tpl").content.firstElementChild.cloneNode(true);
   node.querySelector(".target").textContent = s.target;
@@ -252,6 +259,11 @@ function render(st) {
 
   const shares = $("#shares");
   shares.replaceChildren(...(st.shares || []).map((s) => renderShare(s, st.hasPrivvy)));
+
+  const home = st.phoneHome;
+  $("#home-switch").textContent = home ? "Turn off" : "Turn on";
+  $("#home-switch").onclick = () => act("/api/phone-home", { on: !home });
+  $("#home-share").replaceChildren(...(home ? [homeCard(home)] : []));
 
   renderSleep(st);
   renderApps(st);

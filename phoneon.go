@@ -21,6 +21,7 @@ func phoneOnPath() string { return filepath.Join(configDir(), "phone-on.json") }
 
 type phoneOnFile struct {
 	Ports []int `json:"ports"`
+	Home  bool  `json:"home,omitempty"` // the phone's own page (phonehome.go)
 }
 
 // phoneOnPorts are the apps whose switch is on, by port.
@@ -30,20 +31,22 @@ func phoneOnPorts() []int {
 	return readPhoneOn()
 }
 
-func readPhoneOn() []int {
+func readPhoneOn() []int { return loadPhoneOn().Ports }
+
+func loadPhoneOn() phoneOnFile {
 	var f phoneOnFile
 	if b, err := os.ReadFile(phoneOnPath()); err == nil {
 		json.Unmarshal(b, &f)
 	}
-	return f.Ports
+	return f
 }
 
 // setPhoneOn flips one app's switch.
 func setPhoneOn(port int, on bool) {
 	phoneOnMu.Lock()
 	defer phoneOnMu.Unlock()
-	keep := []int{}
-	for _, p := range readPhoneOn() {
+	keep, f := []int{}, loadPhoneOn()
+	for _, p := range f.Ports {
 		if p != port {
 			keep = append(keep, p)
 		}
@@ -52,9 +55,8 @@ func setPhoneOn(port int, on bool) {
 		keep = append(keep, port)
 	}
 	sort.Ints(keep)
-	b, _ := json.Marshal(phoneOnFile{Ports: keep})
-	os.MkdirAll(configDir(), 0o700)
-	os.WriteFile(phoneOnPath(), b, 0o600)
+	f.Ports = keep
+	savePhoneOn(f)
 }
 
 // phoneApp is one app with a phone switch: on now, on before, or shown on a
@@ -125,6 +127,11 @@ func (c *center) restorePhones() {
 	for _, p := range phoneOnPorts() {
 		if err := c.start(p); err != nil {
 			warn("could not turn localhost:%d back on for your phone: %v", p, err)
+		}
+	}
+	if phoneHomeOn() { // after the apps, so they keep their usual ports
+		if err := c.startPhoneHome(); err != nil {
+			warn("could not turn your phone's page back on: %v", err)
 		}
 	}
 }
