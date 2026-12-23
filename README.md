@@ -69,6 +69,9 @@ Get the file for your computer from the [Releases page](../../releases/latest):
 | Windows | `localplace-windows-amd64.exe` (or `-arm64`) |
 | Linux | `localplace-linux-amd64` (or `-arm64`, e.g. for a Raspberry Pi) |
 
+The Mac file can show up a few hours after the others, when GitHub has a Mac free to build it. This
+always has the newest version: `curl -fsSL https://localplace.dev/install.sh | sh`
+
 **Mac:** unzip, drag **localplace** to Applications and open it. The first time, macOS may say it can't verify the app: right-click it, choose **Open**, then **Open** again. An @ icon appears in your menu bar.
 
 **Windows:** double-click the file. An @ icon appears in the system tray. If a firewall prompt appears, allow **Private networks**.

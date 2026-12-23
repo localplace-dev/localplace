@@ -34,7 +34,7 @@ jobs:
 
   # The macOS menu bar icon needs Cocoa (cgo), so build on a Mac.
   build-mac:
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -56,8 +56,10 @@ jobs:
           name: mac
           path: dist/
 
+  # Windows and Linux go out as soon as they're built: GitHub can take hours
+  # to find a free Mac, or give up. The Mac files join the release below.
   release:
-    needs: [build-cross, build-mac]
+    needs: build-cross
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -66,10 +68,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
+          name: cross
           path: dist
-          merge-multiple: true
       - name: Checksums
-        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: cd dist && sha256sum localplace-* > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Sign build provenance
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
@@ -77,4 +79,36 @@ jobs:
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: dist/*
+          body: |
+            **Mac:** install with `curl -fsSL https://localplace.dev/install.sh | sh`. The Mac files are also added below once GitHub has built them, which can take a few hours. If GitHub had no Mac free, they're added later.
           generate_release_notes: true
+
+  # If GitHub had no Mac free, "Re-run failed jobs" picks up from here.
+  release-mac:
+    needs: [build-mac, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: mac
+          path: mac
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: cross
+          path: cross
+      - name: Checksums for every file
+        run: |
+          mkdir all && cp mac/localplace-* cross/localplace-* all/
+          cd all && sha256sum localplace-* > ../SHA256SUMS.txt && cat ../SHA256SUMS.txt
+      - name: Sign build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: mac/localplace-*
+      - name: Add the Mac files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" mac/localplace-* SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
