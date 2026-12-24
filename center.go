@@ -783,7 +783,7 @@ func (c *center) state() stateInfo {
 		shared[ports[i]] = true
 		links := s.links()
 		info := shareInfo{Port: ports[i], Target: s.a.target.String(), Links: links, QR: qrSVG(links[0]),
-			AppUp: s.a.target.up(), Limit: s.a.h.hooks.maxDevices, Notes: s.a.bannerExtras, Devices: []deviceInfo{}}
+			AppUp: s.a.target.up(), Limit: s.a.h.hooks.maxDevices, Notes: s.a.notes(), Devices: []deviceInfo{}}
 		if st := s.a.state; st != nil {
 			for _, d := range st.devices() {
 				info.Devices = append(info.Devices, deviceInfo{ID: d.ID, Name: d.Name, IP: d.IP, LastSeen: d.LastSeen.Format("Jan 2 15:04")})

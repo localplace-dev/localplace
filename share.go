@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 )
@@ -20,6 +21,8 @@ type shareOptions struct {
 	allowAny     bool // accept devices outside private ranges
 	cotest       func(w http.ResponseWriter, r *http.Request, d *device)
 	serve        func(w http.ResponseWriter, r *http.Request, d *device) // answers paired devices itself; nothing is forwarded
+	addrs        func() []string                                         // this computer's addresses; nil means look (tests move the computer)
+	onMove       func(a *app)                                            // told when they change
 }
 
 func defaultShareOptions() shareOptions { return shareOptions{listenPort: 7777} }
@@ -56,8 +59,12 @@ func startShare(t target, o shareOptions) (*share, error) {
 		st.save()
 	}
 
+	look := o.addrs
+	if look == nil {
+		look = lanAddrs
+	}
 	a := &app{
-		target: t, state: st, port: port, ips: lanAddrs(), done: make(chan struct{}),
+		target: t, state: st, port: port, ips: look(), done: make(chan struct{}),
 		h: newHandler(config{target: t, state: st, lanOnly: !o.allowAny, listenPort: port, cotest: o.cotest, serve: o.serve}),
 	}
 	a.link = func(ip string) string {
@@ -83,6 +90,10 @@ func startShare(t target, o shareOptions) (*share, error) {
 		}
 		s.close()
 	}()
+	if o.onMove != nil {
+		a.onMove = append(a.onMove, func([]string) { o.onMove(a) })
+	}
+	go a.watchAddrs(look)
 	return s, nil
 }
 
@@ -104,9 +115,74 @@ func (s *share) Stop() {
 	s.close()
 }
 
+// A router can give this computer another address at any time, most often
+// while it sleeps, and moving to another network always does. Links, QR codes
+// and Pro's certificate follow it.
+
+const addrsEvery = 3 * time.Second
+
+func (a *app) addrs() []string {
+	a.ipMu.Lock()
+	defer a.ipMu.Unlock()
+	return append([]string(nil), a.ips...)
+}
+
+func (a *app) watchAddrs(look func() []string) {
+	t := time.NewTicker(addrsEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-a.done:
+			return
+		case <-t.C:
+			a.checkAddrs(look())
+		}
+	}
+}
+
+// checkAddrs takes in a new address. With no network at all it keeps the last
+// one: Wi-Fi often comes back with the same.
+func (a *app) checkAddrs(now []string) {
+	a.ipMu.Lock()
+	if len(now) == 0 || slices.Equal(now, a.ips) {
+		a.ipMu.Unlock()
+		return
+	}
+	// Only a new best address makes phones scan again; a VPN coming or going doesn't.
+	if len(a.ips) > 0 && now[0] != a.ips[0] {
+		a.moved = time.Now()
+	}
+	a.ips = now
+	a.ipMu.Unlock()
+	for _, fn := range a.onMove {
+		fn(now)
+	}
+}
+
+// notes are the lines shown under the QR code.
+func (a *app) notes() []string {
+	out := []string{}
+	a.ipMu.Lock()
+	moved := a.moved
+	a.ipMu.Unlock()
+	if !moved.IsZero() && a.state != nil {
+		paired, back := a.state.devices(), false
+		for _, d := range paired {
+			back = back || d.LastSeen.After(moved)
+		}
+		if len(paired) > 0 && !back {
+			out = append(out, "This computer's address changed at "+moved.Format("3:04 PM")+". Scan the code again on your phone: its old link and bookmarks don't reach this computer anymore.")
+		}
+	}
+	for _, fn := range a.liveExtras {
+		out = append(out, fn()...)
+	}
+	return append(out, a.bannerExtras...)
+}
+
 // links are the addresses a phone can open, best first.
 func (s *share) links() []string {
-	ips := s.a.ips
+	ips := s.a.addrs()
 	if len(ips) == 0 {
 		ips = []string{"127.0.0.1"}
 	}

@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"sync"
 	"time"
 )
 
@@ -17,7 +18,10 @@ type app struct {
 	state  *state // nil with --no-auth
 	h      *handler
 	port   int
-	ips    []string
+
+	ipMu  sync.Mutex
+	ips   []string  // this computer's addresses, best first: read them with addrs()
+	moved time.Time // when they last changed while sharing
 
 	// link is the address shown as the QR code for a given LAN IP.
 	link func(ip string) string
@@ -25,6 +29,11 @@ type app struct {
 	wrapListener func(net.Listener) net.Listener
 	// bannerExtras are extra lines printed under the QR code.
 	bannerExtras []string
+	// liveExtras are more of those lines, made when they're shown because
+	// they hold an address or a key that changes.
+	liveExtras []func() []string
+	// onMove runs after this computer's addresses changed.
+	onMove []func(ips []string)
 	// done is closed when the share stops, so Pro background work can end.
 	done chan struct{}
 }

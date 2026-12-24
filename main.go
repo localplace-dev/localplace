@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 )
 
 var version = "dev"
@@ -66,6 +67,11 @@ func main() {
 	}
 	o := shareOptions{listenPort: *listenPort, fresh: *fresh, noAuth: *noAuth, allowAny: *allowAny}
 	flag.Visit(func(f *flag.Flag) { o.explicitPort = o.explicitPort || f.Name == "listen" })
+	o.onMove = func(a *app) {
+		fmt.Printf("\n  %s  This computer's address changed. Scan again:\n\n", time.Now().Format("15:04:05"))
+		a.printLink(a.addrs())
+		fmt.Println()
+	}
 	s, err := startShare(t, o)
 	if err != nil {
 		fatal("%v", err)
@@ -250,7 +256,7 @@ func lanAddrs() []string {
 
 func (a *app) printBanner() {
 	t, st := a.target, a.state
-	ips := a.ips
+	ips := a.addrs()
 	ed := ""
 	if edition != "free" {
 		ed = " " + edition
@@ -273,7 +279,7 @@ func (a *app) printBanner() {
 			fmt.Printf("  %d paired device(s) can reconnect without scanning.\n", n)
 		}
 	}
-	for _, l := range a.bannerExtras {
+	for _, l := range a.notes() {
 		fmt.Println("  " + l)
 	}
 	if runtime.GOOS == "windows" {
